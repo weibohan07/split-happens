@@ -122,6 +122,7 @@ let view;
 resetView();
 let toastTimer, lastDialogFocus;
 let busy = false;
+let refreshing = false;
 
 const $ = (s) => document.querySelector(s),
   $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -245,6 +246,7 @@ function resetView() {
     filter: 'all',
     search: '',
     activityFilter: 'all',
+    paymentFilters: { roommate: '', from: '', to: '', status: '' },
     mobileOpen: false,
     authMode: 'login',
   };
@@ -329,22 +331,29 @@ async function bootstrap() {
   }
 }
 async function refreshHousehold() {
-  if (!house() || busy || $('#dialog').open) return;
+  if (!house() || busy || refreshing || $('#dialog').open) return;
   const previous = state;
+  refreshing = true;
   try {
-    const next = await api(housePath());
-    if (state !== previous || busy || $('#dialog').open) return;
-    if (next.version !== state.version || next.today !== state.today) {
-      const search = document.activeElement?.id === 'expense-search';
-      applyHousehold(next);
-      render();
-      if (search) $('#expense-search')?.focus();
-    }
+    const query = new URLSearchParams({ version: state.version, today: state.today });
+    const next = await api(housePath('?' + query));
+    if (!next || state !== previous || busy || $('#dialog').open) return;
+    const focused = document.activeElement;
+    const selection = focused?.id === 'expense-search'
+      ? [focused.selectionStart, focused.selectionEnd]
+      : null;
+    applyHousehold(next);
+    render();
+    const restored = focused?.id ? document.getElementById(focused.id) : null;
+    restored?.focus({ preventScroll: true });
+    if (selection) restored?.setSelectionRange(...selection);
   } catch (error) {
     if (state === previous && !busy && error.status === 401) {
       clearAccount();
       toast(error.message, true);
     }
+  } finally {
+    refreshing = false;
   }
 }
 async function withRequest(action, { button, form } = {}) {
@@ -382,11 +391,11 @@ function updateHousehold(
   path,
   method,
   body,
-  { button, form, after = closeDialog, message } = {},
+  { button, form, file, after = closeDialog, message } = {},
 ) {
   return withRequest(
     async () => {
-      const data = await api(housePath(path), { method, body });
+      const data = await api(housePath(path), { method, body, file });
       applyHousehold(data);
       render();
       after();
@@ -543,8 +552,78 @@ function renderRecurring() {
   }<div class="recurring-note">${icon('info')}Upcoming bills appear as the schedule advances. Each bill follows the usual approval process.</div>`;
 }
 function renderPayments() {
-  const payments = [...state.settlements].reverse();
-  return `${pageHead('Payment history', 'Review payments recorded outside Split Happens.')}<div class="panel">${payments.length ? payments.map((payment) => `<article class="payment-row"><div><h3>${h(first(payment.from))} paid ${h(first(payment.to))} · ${money(payment.amount)}</h3><p class="small muted">${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(user(payment.recordedBy).name)}</p>${payment.reversedAt ? `<p class="small">Undone by ${h(user(payment.reversedBy).name)} · ${h(stamp(payment.reversedAt))} CT</p><p class="payment-reason">${h(payment.reversalReason)}</p>` : ''}</div><div>${payment.reversedAt ? '<span class="badge neutral">Undone</span>' : payment.recordedBy === state.currentUserId ? `<button class="btn small" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>` : '<span class="badge approved">Recorded</span>'}</div></article>`).join('') : empty('No payments recorded yet.', 'Use “Record payment” on Overview after paying a roommate outside the app.', '<button class="btn small" data-route="dashboard">Go to overview</button>')}</div><p class="form-hint">Only the person who recorded a payment can undo it. Undoing changes the household balance; it does not refund or transfer money.</p>`;
+  const { roommate, from, to, status } = view.paymentFilters;
+  return `${pageHead('Payment history', 'Review payments recorded outside Split Happens.')}
+    <div class="panel payment-filters" role="group" aria-label="Filter payments">
+      <div class="field">
+        <label for="payment-roommate">Roommate</label>
+        <select id="payment-roommate" data-payment-filter="roommate">
+          <option value="">Everyone</option>
+          ${memberIds().map((id) => `<option value="${h(id)}" ${id === roommate ? 'selected' : ''}>${h(user(id).name)}${id === state.currentUserId ? ' (you)' : ''}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field">
+        <label for="payment-from">From date</label>
+        <input id="payment-from" type="date" value="${h(from)}" data-payment-filter="from">
+      </div>
+      <div class="field">
+        <label for="payment-to">To date</label>
+        <input id="payment-to" type="date" value="${h(to)}" data-payment-filter="to">
+      </div>
+      <div class="field">
+        <label for="payment-status">Status</label>
+        <select id="payment-status" data-payment-filter="status">
+          <option value="">All records</option>
+          <option value="active" ${status === 'active' ? 'selected' : ''}>Active</option>
+          <option value="undone" ${status === 'undone' ? 'selected' : ''}>Undone</option>
+        </select>
+      </div>
+      <button class="btn small" id="clear-payment-filters" data-action="clear-payment-filters">Clear filters</button>
+    </div>
+    <div class="panel" id="payment-list">${paymentRows()}</div>
+    <p class="form-hint">Only the person who recorded a payment can undo it. Undoing changes the household balance. It does not refund or transfer money.</p>`;
+}
+function paymentRows() {
+  const { roommate, from, to, status } = view.paymentFilters;
+  if (from && to && from > to)
+    return empty('Check the date range.', 'The end date must be on or after the start date.');
+  const payments = state.settlements
+    .filter((payment) =>
+      (!roommate || payment.from === roommate || payment.to === roommate) &&
+      (!from || payment.date >= from) &&
+      (!to || payment.date <= to) &&
+      (!status || status === (payment.reversedAt ? 'undone' : 'active')),
+    )
+    .reverse();
+
+  if (!state.settlements.length) {
+    return empty(
+      'No payments recorded yet.',
+      'Use “Record payment” on Overview after paying a roommate outside the app.',
+      '<button class="btn small" data-route="dashboard">Go to overview</button>',
+    );
+  }
+  if (!payments.length)
+    return empty('No matching payments.', 'Try changing or clearing the filters.');
+
+  return payments.map((payment) => {
+    const status = payment.reversedAt
+      ? '<span class="badge neutral">Undone</span>'
+      : payment.recordedBy === state.currentUserId
+        ? `<button class="btn small" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>`
+        : '<span class="badge approved">Recorded</span>';
+    return `<article class="payment-row">
+      <div>
+        <h3>${h(first(payment.from))} paid ${h(first(payment.to))} · ${money(payment.amount)}</h3>
+        <p class="small muted">${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(user(payment.recordedBy).name)}</p>
+        ${payment.reversedAt ? `
+          <p class="small">Undone by ${h(user(payment.reversedBy).name)} · ${h(stamp(payment.reversedAt))} CT</p>
+          <p class="payment-reason">${h(payment.reversalReason)}</p>
+        ` : ''}
+      </div>
+      <div>${status}</div>
+    </article>`;
+  }).join('');
 }
 function paymentBalanceLabel(from, to, net) {
   if (!net) return 'All settled up';
@@ -606,7 +685,7 @@ function renderHousehold() {
     )
     .join(
       '',
-    )}<div class="settings-row"><div><h3 style="font-size:12px">A new living situation?</h3><p>Create another household or join with a code.</p></div><button class="btn small" data-action="houses">Households ${icon('arrow')}</button></div></div></div><div><div class="panel invite-card"><div class="eyebrow" style="margin-bottom:10px">A seat at the table</div><h2>Bring your roommates in.</h2><p class="small muted" style="margin-top:9px;line-height:1.8">Share your household’s invite code. They can enter it when joining a household.</p><div class="invite-code">${h(house().code)}</div><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy invite code</button></div><div class="panel house-details"><h3>House rules, made clear.</h3><dl><dt>Currency</dt><dd>USD ($)</dd><dt>Default split</dt><dd>Equal, editable per bill</dd><dt>Approval</dt><dd>Each person’s own share</dd><dt>Balance includes</dt><dd>Approved bills only</dd><dt>Payments</dt><dd>Record-only</dd></dl></div></div></div>`;
+    )}<div class="settings-row"><div><h3 style="font-size:12px">A new living situation?</h3><p>Create another household or join with a code.</p></div><button class="btn small" data-action="houses">Households ${icon('arrow')}</button></div></div></div><div><div class="panel invite-card"><div class="eyebrow" style="margin-bottom:10px">A seat at the table</div><h2>Bring your roommates in.</h2><p class="small muted" style="margin-top:9px;line-height:1.8">Share your household’s invite code. They can enter it when joining a household.</p><div class="invite-code">${h(house().code)}</div><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy invite code</button>${rotateInviteButton()}</div><div class="panel house-details"><h3>House rules, made clear.</h3><dl><dt>Currency</dt><dd>USD ($)</dd><dt>Default split</dt><dd>Equal, editable per bill</dd><dt>Approval</dt><dd>Each person’s own share</dd><dt>Balance includes</dt><dd>Approved bills only</dd><dt>Payments</dt><dd>Record-only</dd></dl></div></div></div>`;
 }
 function openDialog(title, subtitle, body, actions = '', className = '') {
   const d = $('#dialog');
@@ -803,6 +882,26 @@ function nextOccurrenceAfter(r, date) {
       .sort((a, b) => a.date.localeCompare(b.date))[0] || null
   );
 }
+function renderReceipt(expense) {
+  const receipt = expense.receipt;
+  const path = housePath('/expenses/' + expense.id + '/receipt');
+  return `<section class="form-section">
+    <div class="form-section-head"><h3>Receipt</h3></div>
+    ${receipt ? `<div class="receipt-actions">
+      <a class="text-btn receipt-link" href="/api${h(path + '/' + receipt.id)}" download>${icon('receipt')}Download ${h(receipt.name)}</a>
+      <button class="text-btn" data-action="remove-receipt" data-id="${h(expense.id)}">Remove receipt</button>
+    </div>` : ''}
+    <form id="receipt-form" class="receipt-actions">
+      <div id="receipt-form-error" class="error-box" role="alert" hidden></div>
+      <div class="field">
+        <label for="receipt-file">${receipt ? 'Choose a replacement' : 'Choose a receipt'}</label>
+        <input id="receipt-file" type="file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="receipt-hint" required>
+        <small id="receipt-hint">PDF, JPEG, or PNG up to 5 MB. Visible to the household.</small>
+      </div>
+      <button class="btn small" type="submit">${receipt ? 'Replace receipt' : 'Attach receipt'}</button>
+    </form>
+  </section>`;
+}
 function openExpense(id) {
   const e = getExpense(id);
   if (!e) return;
@@ -825,7 +924,7 @@ function openExpense(id) {
   const members = Array.from(
     new Set([...memberIds(), ...Object.keys(e.weights)]),
   );
-  const body = `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Total expense</div><div class="amount money">${money(e.amount)}</div></div><div style="text-align:right">${badge(s)}<div class="small muted" style="margin-top:10px">${h(day(e.date, { month: 'short', day: 'numeric', year: 'numeric' }))}<br>${h(e.category)} · ${h(first(e.payer))} paid</div></div></div><div class="alert ${s === 'pending' || s === 'changes' ? 'warn' : s === 'scheduled' ? 'info' : ''}">${icon(s === 'approved' ? 'checkCircle' : s === 'scheduled' ? 'calendar' : 'clock')}<span>${h(message)}</span></div>${e.isOverride && r ? `<div class="scope-box" style="margin-top:16px;margin-bottom:0"><strong>${icon('repeat')}One-time change</strong><p>This bill is ${money(e.amount)}. The recurring default is still ${money(r.amount)} ${r.frequency === 'monthly' ? 'per month' : 'per week'}.</p></div>` : ''}${e.notes ? `<p style="font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:19px 0;color:#7b876f">${h(e.notes)}</p>` : ''}<section class="form-section"><div class="form-section-head"><h3>Everyone’s share</h3><span class="small muted">Total: ${money(e.amount)}</span></div>${members.map((mid) => `<div class="detail-person"><div class="flex">${avatar(mid)}<span>${nameLabel(mid)}<span class="small muted" style="display:block">Weight ${h(e.weights[mid] || 0)}</span></span></div><span class="money">${money(split[mid] || 0)}</span>${!(split[mid] > 0) ? '<span class="badge neutral">Not included</span>' : s === 'scheduled' ? '<span class="badge scheduled">Scheduled</span>' : badge(e.approvals[mid] === 'approved' ? 'approved' : e.approvals[mid] === 'changes' ? 'changes' : 'pending', e.approvals[mid] === 'approved' ? 'Approved' : e.approvals[mid] === 'changes' ? 'Change asked' : 'Pending')}</div>`).join('')}</section><section class="form-section"><div class="form-section-head"><h3>Conversation <span class="muted" style="font-weight:400">(${(e.comments || []).length})</span></h3></div>${(e.comments || []).length ? (e.comments || []).map((c) => `<article class="comment-box"><div class="between"><div class="flex">${avatar(c.userId, 'tiny')}<strong class="small">${h(first(c.userId))}</strong></div><span class="small muted">${h(stamp(c.at))}</span></div><p>${h(c.text)}</p></article>`).join('') : '<p class="small muted">Something to clarify? Leave a note for your roommates.</p>'}<form id="comment-form" class="comment-form"><label class="sr-only" for="comment-text">Comment</label><input id="comment-text" maxlength="500" placeholder="Add a comment…" required autocomplete="off"><button class="btn small" type="submit">Post ${icon('arrow')}</button></form></section>`;
+  const body = `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Total expense</div><div class="amount money">${money(e.amount)}</div></div><div style="text-align:right">${badge(s)}<div class="small muted" style="margin-top:10px">${h(day(e.date, { month: 'short', day: 'numeric', year: 'numeric' }))}<br>${h(e.category)} · ${h(first(e.payer))} paid</div></div></div><div class="alert ${s === 'pending' || s === 'changes' ? 'warn' : s === 'scheduled' ? 'info' : ''}">${icon(s === 'approved' ? 'checkCircle' : s === 'scheduled' ? 'calendar' : 'clock')}<span>${h(message)}</span></div>${e.isOverride && r ? `<div class="scope-box" style="margin-top:16px;margin-bottom:0"><strong>${icon('repeat')}One-time change</strong><p>This bill is ${money(e.amount)}. The recurring default is still ${money(r.amount)} ${r.frequency === 'monthly' ? 'per month' : 'per week'}.</p></div>` : ''}${e.notes ? `<p style="font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:19px 0;color:#7b876f">${h(e.notes)}</p>` : ''}${renderReceipt(e)}<section class="form-section"><div class="form-section-head"><h3>Everyone’s share</h3><span class="small muted">Total: ${money(e.amount)}</span></div>${members.map((mid) => `<div class="detail-person"><div class="flex">${avatar(mid)}<span>${nameLabel(mid)}<span class="small muted" style="display:block">Weight ${h(e.weights[mid] || 0)}</span></span></div><span class="money">${money(split[mid] || 0)}</span>${!(split[mid] > 0) ? '<span class="badge neutral">Not included</span>' : s === 'scheduled' ? '<span class="badge scheduled">Scheduled</span>' : badge(e.approvals[mid] === 'approved' ? 'approved' : e.approvals[mid] === 'changes' ? 'changes' : 'pending', e.approvals[mid] === 'approved' ? 'Approved' : e.approvals[mid] === 'changes' ? 'Change asked' : 'Pending')}</div>`).join('')}</section><section class="form-section"><div class="form-section-head"><h3>Conversation <span class="muted" style="font-weight:400">(${(e.comments || []).length})</span></h3></div>${(e.comments || []).length ? (e.comments || []).map((c) => `<article class="comment-box"><div class="between"><div class="flex">${avatar(c.userId, 'tiny')}<strong class="small">${h(first(c.userId))}</strong></div><span class="small muted">${h(stamp(c.at))}</span></div><p>${h(c.text)}</p></article>`).join('') : '<p class="small muted">Something to clarify? Leave a note for your roommates.</p>'}<form id="comment-form" class="comment-form"><label class="sr-only" for="comment-text">Comment</label><input id="comment-text" maxlength="500" placeholder="Add a comment…" required autocomplete="off"><button class="btn small" type="submit">Post ${icon('arrow')}</button></form></section>`;
   const actions = `<button class="icon-btn" data-action="delete-expense" data-id="${h(id)}" aria-label="Delete expense">${icon('trash')}</button><button class="btn" data-action="edit-expense" data-id="${h(id)}">${icon('edit')}Edit</button><span class="push"></span>${myShare > 0 && e.date <= state.today ? `<button class="btn ${canApprove ? '' : 'small'}" data-action="request-change" data-id="${h(id)}">Request change</button>` : ''}${canApprove ? `<button class="btn primary" data-action="approve" data-id="${h(id)}">${icon('check')}Approve my ${money(myShare)}</button>` : `<button class="btn primary" data-action="close">Done</button>`}`;
   openDialog(
     e.title,
@@ -834,6 +933,29 @@ function openExpense(id) {
     actions,
     'wide',
   );
+  $('#receipt-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const file = $('#receipt-file').files[0];
+    if (
+      !file ||
+      file.size > 5 * 1024 * 1024 ||
+      !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)
+    ) {
+      showFormError('receipt-form', 'Choose a PDF, JPEG, or PNG receipt up to 5 MB.');
+      return;
+    }
+    const query = new URLSearchParams({ name: file.name });
+    if (e.receipt) query.set('previous', e.receipt.id);
+    updateHousehold('/expenses/' + id + '/receipt?' + query, 'PUT', undefined, {
+      file,
+      button: event.submitter,
+      form: 'receipt-form',
+      after: () => {
+        if ($('#dialog').open) openExpense(id);
+      },
+      message: e.receipt ? 'Receipt replaced.' : 'Receipt attached.',
+    });
+  });
   $('#comment-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const text = $('#comment-text').value.trim();
@@ -1036,13 +1158,28 @@ function openSettle(otherId) {
     );
   });
 }
+function rotateInviteButton() {
+  return house().createdBy === state.currentUserId
+    ? '<button class="btn" data-action="rotate-invite">Replace invite code</button>'
+    : '';
+}
 function openInvite() {
   if (!house()) return openHouses();
   openDialog(
     'Bring your roommates in.',
     house().name,
     `<p class="small muted" style="line-height:1.9">Share this code with a roommate. They can choose “Join a household” and enter it.</p><div class="invite-code">${h(house().code)}</div>`,
-    `<button class="btn" data-action="close">Done</button><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy code</button>`,
+    `<button class="btn" data-action="close">Done</button><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy code</button>${rotateInviteButton()}`,
+    'compact',
+  );
+}
+function openRotateInvite() {
+  if (house()?.createdBy !== state.currentUserId) return;
+  openDialog(
+    'Replace the invite code?',
+    house().name,
+    '<p>Anyone who still needs to join will need the new code. The current code will stop working immediately.</p>',
+    `<button class="btn" data-action="invite">Cancel</button><button class="btn primary" data-action="confirm-rotate-invite" data-id="${h(house().code)}">Replace code</button>`,
     'compact',
   );
 }
@@ -1264,6 +1401,18 @@ document.addEventListener('click', (event) => {
     case 'edit-expense':
       openExpenseEditor({ id });
       break;
+    case 'remove-receipt': {
+      const receipt = getExpense(id)?.receipt;
+      if (!receipt) break;
+      updateHousehold('/expenses/' + id + '/receipt/' + receipt.id, 'DELETE', undefined, {
+        button,
+        after: () => {
+          if ($('#dialog').open) openExpense(id);
+        },
+        message: 'Receipt removed.',
+      });
+      break;
+    }
     case 'delete-expense':
       openDeleteExpense(id);
       break;
@@ -1301,6 +1450,11 @@ document.addEventListener('click', (event) => {
       view.filter = id;
       render();
       break;
+    case 'clear-payment-filters':
+      view.paymentFilters = { roommate: '', from: '', to: '', status: '' };
+      render();
+      $('#clear-payment-filters').focus();
+      break;
     case 'activity-filter':
       view.activityFilter = id;
       render();
@@ -1312,6 +1466,16 @@ document.addEventListener('click', (event) => {
       break;
     case 'invite':
       openInvite();
+      break;
+    case 'rotate-invite':
+      openRotateInvite();
+      break;
+    case 'confirm-rotate-invite':
+      updateHousehold('/rotate-invite', 'POST', { code: id }, {
+        button,
+        after: openInvite,
+        message: 'Invite code replaced.',
+      });
       break;
     case 'copy-invite':
       copyInvite();
@@ -1353,6 +1517,12 @@ document.addEventListener('input', (event) => {
     $('#expense-table').innerHTML = expenseTableRows();
   }
 });
+document.addEventListener('change', (event) => {
+  const filter = event.target.dataset.paymentFilter;
+  if (!filter) return;
+  view.paymentFilters[filter] = event.target.value;
+  $('#payment-list').innerHTML = paymentRows();
+});
 $('#dialog').addEventListener('click', (event) => {
   if (event.target !== $('#dialog')) return;
   const r = $('#dialog').getBoundingClientRect();
@@ -1392,4 +1562,7 @@ $('#dialog').addEventListener('keydown', (event) => {
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshHousehold();
 });
+setInterval(() => {
+  if (document.visibilityState === 'visible') refreshHousehold();
+}, 10000);
 bootstrap();

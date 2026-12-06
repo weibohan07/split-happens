@@ -2677,6 +2677,35 @@ h3 {
   padding: 20px;
   border-bottom: 1px solid var(--line);
 }
+.payment-filters,
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.payment-filters {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+.payment-filters .field,
+.receipt-actions .field {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.receipt-actions + .receipt-actions {
+  margin-top: 12px;
+}
+.receipt-actions .error-box {
+  flex-basis: 100%;
+}
+.receipt-link {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.invite-card [data-action='rotate-invite'] {
+  margin-top: 8px;
+}
 .payment-row:last-child {
   border-bottom: 0;
 }

@@ -12,7 +12,18 @@ import {
 } from '../public/split.js';
 import { expandExpenses, scheduleView } from './recurring.js';
 
-export function householdRoutes(households, users, profile) {
+const receiptTypes = {
+  'application/pdf': { signature: Buffer.from('%PDF-'), extension: '.pdf' },
+  'image/jpeg': { signature: Buffer.from('ffd8ff', 'hex'), extension: '.jpg' },
+  'image/png': { signature: Buffer.from('89504e470d0a1a0a', 'hex'), extension: '.png' },
+};
+const receiptBody = express.raw({
+  type: Object.keys(receiptTypes),
+  limit: '5mb',
+  inflate: false,
+});
+
+export function householdRoutes(households, users, profile, receipts) {
   const router = express.Router();
 
   router.post('/', async (req, res) => {
@@ -42,7 +53,7 @@ export function householdRoutes(households, users, profile) {
     };
 
     for (;;) {
-      house.code = 'HOME' + randomBytes(4).toString('hex').toUpperCase();
+      house.code = inviteCode();
       try {
         await households.insertOne(house);
         break;
@@ -86,9 +97,49 @@ export function householdRoutes(households, users, profile) {
     res.json({ ...(await view(house)), alreadyJoined: !joined });
   });
 
-  router.get('/:houseId', async (req, res) =>
-    res.json(await view(await findHouse(req))),
-  );
+  router.get('/:houseId', async (req, res) => {
+    const house = await findHouse(req);
+    const today = currentDate();
+    if (req.query.version === String(house.version) && req.query.today === today)
+      return res.status(204).end();
+    res.json(await view(house, today));
+  });
+
+  router.post('/:houseId/rotate-invite', async (req, res) => {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        await change(req, res, 200, (house) => {
+          if (house.createdBy !== req.user.id)
+            problem(403, 'Only the household creator can replace the invite code.');
+          if (req.body.code !== house.code) {
+            problem(
+              409,
+              'The invite code changed. Reopen the invite dialog to see the current code.',
+            );
+          }
+          let code;
+          do {
+            code = inviteCode();
+          } while (code === house.code);
+          return {
+            $set: { code },
+            $push: {
+              events: activity(
+                req,
+                'household',
+                'replaced the invite code',
+                'The previous code no longer works.',
+              ),
+            },
+          };
+        });
+        return;
+      } catch (error) {
+        if (error.code !== 11000) throw error;
+      }
+    }
+    problem(409, 'Could not generate a new invite code. Please try again.');
+  });
 
   router.post('/:houseId/expenses', async (req, res) => {
     await change(req, res, 201, (house, today) => {
@@ -175,8 +226,10 @@ export function householdRoutes(households, users, profile) {
   });
 
   router.delete('/:houseId/expenses/:expenseId', async (req, res) => {
-    await change(req, res, 200, (house, today) => {
+    let receiptId;
+    const { house: saved } = await saveChange(req, (house, today) => {
       const previous = findExpense(req, house, today);
+      receiptId = house.receipts?.[previous.id]?.id;
       const event = activity(
         req,
         'expense',
@@ -184,18 +237,84 @@ export function householdRoutes(households, users, profile) {
         money(previous.amount) +
           ' removed from the household’s expense record.',
       );
-      if (previous.recurringId) {
-        return saveExpense(
-          house,
-          { id: previous.id, recurringId: previous.recurringId, deleted: true },
-          event,
-        );
-      }
-      return {
-        $pull: { expenses: { id: previous.id } },
-        $push: { events: event },
-      };
+      const update = previous.recurringId
+        ? saveExpense(
+            house,
+            { id: previous.id, recurringId: previous.recurringId, deleted: true },
+            event,
+          )
+        : { $pull: { expenses: { id: previous.id } }, $push: { events: event } };
+      if (receiptId) update.$unset = { ['receipts.' + previous.id]: '' };
+      return update;
     });
+    await deleteReceipt(receiptId);
+    res.json(await view(saved));
+  });
+
+  router.get('/:houseId/expenses/:expenseId/receipt/:receiptId', async (req, res) => {
+    const house = await findHouse(req);
+    const expense = findExpense(req, house, currentDate());
+    const receipt = house.receipts?.[expense.id];
+    if (!receipt || receipt.id !== req.params.receiptId)
+      problem(404, 'This receipt could not be found.');
+    const file = await receipts.findOne({ _id: receipt.id }, { promoteBuffers: true });
+    if (!file) problem(404, 'This receipt could not be found.');
+    res.set('X-Content-Type-Options', 'nosniff');
+    res.attachment(receipt.name).type(receipt.type).send(file.bytes);
+  });
+
+  router.put('/:houseId/expenses/:expenseId/receipt', receiptBody, async (req, res) => {
+    const type = Object.keys(receiptTypes).find((value) => req.is(value));
+    const { signature, extension } = receiptTypes[type] || {};
+    if (
+      !signature ||
+      !Buffer.isBuffer(req.body) ||
+      !req.body.subarray(0, signature.length).equals(signature)
+    ) {
+      problem(400, 'Choose a PDF, JPEG, or PNG receipt up to 5 MB.');
+    }
+    let name = textField(
+      req.query.name,
+      'Choose a file with a name up to 180 characters.',
+      180,
+    );
+    if (/[\x00-\x1f\x7f/\\]/.test(name))
+      problem(400, 'Choose a file with a valid name.');
+    const isJpegName = type === 'image/jpeg' && /\.jpeg$/i.test(name);
+    if (!name.toLowerCase().endsWith(extension) && !isJpegName)
+      name += extension;
+    const receipt = { id: randomUUID(), name, type };
+    let previousId;
+    const house = await findHouse(req);
+    findExpense(req, house, currentDate());
+    // Save the file before publishing its ID in the household.
+    await receipts.insertOne({ _id: receipt.id, bytes: req.body });
+    let saved;
+    try {
+      saved = await saveChange(req, (house, today) => {
+        const expense = findExpense(req, house, today);
+        previousId = house.receipts?.[expense.id]?.id;
+        if ((req.query.previous || undefined) !== previousId)
+          problem(409, 'The receipt changed. Reopen this expense before replacing it.');
+        return { $set: { ['receipts.' + expense.id]: receipt } };
+      });
+    } catch (error) {
+      if (error.status) await deleteReceipt(receipt.id);
+      throw error;
+    }
+    await deleteReceipt(previousId);
+    res.json(await view(saved.house));
+  });
+
+  router.delete('/:houseId/expenses/:expenseId/receipt/:receiptId', async (req, res) => {
+    const { house: saved } = await saveChange(req, (house, today) => {
+      const expense = findExpense(req, house, today);
+      if (house.receipts?.[expense.id]?.id !== req.params.receiptId)
+        problem(409, 'The receipt changed. Reopen this expense before removing it.');
+      return { $unset: { ['receipts.' + expense.id]: '' } };
+    });
+    await deleteReceipt(req.params.receiptId);
+    res.json(await view(saved));
   });
 
   router.post('/:houseId/expenses/:expenseId/review', async (req, res) => {
@@ -497,24 +616,32 @@ export function householdRoutes(households, users, profile) {
     return house;
   }
 
-  // A household ledger and its activity are updated together. Recheck validation
-  // against a fresh document if a roommate wrote to the same household first.
   async function change(req, res, status, prepareUpdate) {
+    const saved = await saveChange(req, prepareUpdate);
+    res.status(saved.changed ? status : 200).json(await view(saved.house));
+  }
+
+  // Recheck validation if another roommate updated the household first.
+  async function saveChange(req, prepareUpdate) {
     for (let attempt = 0; attempt < 5; attempt++) {
       const house = await findHouse(req);
       const update = await prepareUpdate(house, currentDate());
-      if (!update) return res.json(await view(house));
+      if (!update) return { house, changed: false };
       const saved = await households.findOneAndUpdate(
         { _id: house._id, version: house.version, members: req.user.id },
         { ...update, $inc: { version: 1 } },
         { returnDocument: 'after' },
       );
-      if (saved) return res.status(status).json(await view(saved));
+      if (saved) return { house: saved, changed: true };
     }
     problem(409, 'The household is being updated. Please try again.');
   }
 
-  async function view(house) {
+  async function deleteReceipt(id) {
+    if (id) await receipts.deleteOne({ _id: id }).catch(console.error);
+  }
+
+  async function view(house, today = currentDate()) {
     const {
       _id: id,
       name,
@@ -524,7 +651,6 @@ export function householdRoutes(households, users, profile) {
       settlements,
       events,
     } = house;
-    const today = currentDate();
     const memberProfiles = await users
       .find({ _id: { $in: members } }, { projection: { passwordHash: 0 } })
       .toArray();
@@ -533,12 +659,19 @@ export function householdRoutes(households, users, profile) {
       users: memberProfiles.map(profile),
       today,
       version: house.version,
-      expenses: expandExpenses(house, today),
+      expenses: expandExpenses(house, today).map((expense) => ({
+        ...expense,
+        receipt: house.receipts?.[expense.id],
+      })),
       recurring: house.recurring.map(scheduleView),
       settlements,
       events,
     };
   }
+}
+
+function inviteCode() {
+  return 'HOME' + randomBytes(6).toString('hex').toUpperCase();
 }
 
 function problem(status, message) {

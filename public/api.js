@@ -1,11 +1,13 @@
-export async function api(path, { method = 'GET', body } = {}) {
+export async function api(path, { method = 'GET', body, file } = {}) {
   let response;
   try {
     response = await fetch('/api' + path, {
       method,
       headers:
-        body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+        file || body !== undefined
+          ? { 'Content-Type': file ? file.type : 'application/json' }
+          : undefined,
+      body: file || (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch {
     throw new Error(
