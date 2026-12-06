@@ -2668,30 +2668,6 @@ h3 {
   gap: 16px;
   padding: 24px;
 }
-.payment-row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 20px;
-  border-bottom: 1px solid var(--line);
-}
-.payment-row:last-child {
-  border-bottom: 0;
-}
-.payment-row > div:first-child {
-  flex: 1 1 220px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.payment-row p {
-  margin-top: 6px;
-}
-.payment-reason {
-  white-space: pre-wrap;
-  font-size: 12px;
-}
 button[aria-busy='true'] {
   cursor: progress;
 }
