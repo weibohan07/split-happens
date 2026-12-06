@@ -1,0 +1,17 @@
+{
+  "name": "split-happens",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.9.0" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.0",
+    "connect-mongo": "^5.1.0",
+    "express": "^5.0.0",
+    "express-session": "^1.18.0",
+    "mongodb": "^6.0.0"
+  }
+}

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#25493e" />
+    <meta
+      name="description"
+      content="Split shared expenses, review bills, and track household balances."
+    />
+    <title>Split Happens · Shared home, clear money</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <a href="#main-content" class="skip">Skip to main content</a>
+    <div id="app"></div>
+    <dialog id="dialog" class="dialog" aria-labelledby="dialog-title"></dialog>
+    <div
+      id="toast-area"
+      class="toast-area"
+      aria-live="polite"
+      aria-atomic="true"
+    ></div>
+    <noscript
+      ><div style="padding: 50px; font-family: sans-serif">
+        Split Happens needs JavaScript to display your household.
+      </div></noscript
+    >
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
