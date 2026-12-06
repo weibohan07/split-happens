@@ -96,7 +96,8 @@ export function pairBalance(a, b, expenses, settlements, today) {
     const split = shares(expense);
     net += expense.payer === a ? split[b] || 0 : -(split[a] || 0);
   }
-  for (const { from, to, amount } of settlements) {
+  for (const { from, to, amount, reversedAt } of settlements) {
+    if (reversedAt) continue;
     if (from === a && to === b) net += amount;
     else if (from === b && to === a) net -= amount;
   }

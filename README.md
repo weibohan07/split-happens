@@ -21,3 +21,11 @@ npm start
 Open http://localhost:3000. Create an account and a household, then share its invite code so roommates can join with their own accounts.
 
 The app starts with an empty database. Bills use U.S. Central time for their dates. A household view shows past occurrences and the next three upcoming bills per schedule, expanding as time passes. Changes from roommates appear when the household view refreshes. The app records payments made elsewhere. Shared-state undo and the prototype’s evaluation tools were omitted.
+
+## Stop a recurring bill
+
+Under **Recurring bills**, open **Manage schedule**, then choose **Stop recurring bill**. The confirmation shows the cutoff date in U.S. Central time. Stopping keeps today's and past bills, their approvals and comments, and recorded payments. All bills after the cutoff are canceled, including future one-time overrides. The stopped schedule remains available for reviewing history, but its future default can no longer be edited. Create a new schedule if the bill starts again.
+
+## Undo a recorded payment
+
+Open **Payments** to see the household's payment history. The person who recorded a payment can choose **Undo payment**, review the current and resulting balances, and enter a reason. Undoing removes the payment's effect on balances; it does not transfer or refund money. The original payment stays in history marked **Undone**, with the reason, time, and person who undid it. Household activity also records the correction. To fix an amount, undo the incorrect record and record the correct payment from **Overview**.

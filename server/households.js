@@ -325,6 +325,7 @@ export function householdRoutes(households, users, profile) {
       );
       if (index < 0) problem(404, 'This recurring bill could not be found.');
       const schedule = house.recurring[index];
+      if (schedule.endDate) problem(409, 'This recurring bill has been stopped.');
       verifyRevision(req, schedule.defaults.length - 1);
       const amount = validateAmount(req.body.amount);
       if (amount === schedule.defaults.at(-1).amount) return null;
@@ -343,6 +344,32 @@ export function householdRoutes(households, users, profile) {
             'New default: ' +
               money(amount) +
               '. Only future bills following the schedule changed.',
+          ),
+        },
+      };
+    });
+  });
+
+  router.post('/:houseId/recurring/:scheduleId/stop', async (req, res) => {
+    await change(req, res, 200, (house, today) => {
+      const index = house.recurring.findIndex(
+        (schedule) => schedule.id === req.params.scheduleId,
+      );
+      if (index < 0) problem(404, 'This recurring bill could not be found.');
+      const schedule = house.recurring[index];
+      if (schedule.endDate) return null;
+      verifyRevision(req, schedule.defaults.length - 1);
+      if (req.body.endDate !== today)
+        problem(409, 'The date changed. Reopen the schedule before stopping it.');
+      return {
+        $set: { ['recurring.' + index + '.endDate']: today },
+        $push: {
+          events: activity(
+            req,
+            'recurring',
+            'stopped ' + schedule.title,
+            'Bills after ' + today +
+              ' canceled, including one-time overrides. Earlier bills and recorded payments are unchanged.',
           ),
         },
       };
@@ -416,6 +443,44 @@ export function householdRoutes(households, users, profile) {
                 ? name + ' paid ' + otherName
                 : otherName + ' paid ' + name,
           },
+        },
+      };
+    });
+  });
+
+  router.post('/:houseId/settlements/:settlementId/reverse', async (req, res) => {
+    await change(req, res, 200, (house, today) => {
+      const index = house.settlements.findIndex(
+        (payment) => payment.id === req.params.settlementId,
+      );
+      if (index < 0) problem(404, 'This payment could not be found.');
+      const payment = house.settlements[index];
+      if (payment.recordedBy !== req.user.id)
+        problem(403, 'Only the person who recorded this payment can undo it.');
+      if (payment.reversedAt) return null;
+      if (req.body.confirmed !== true)
+        problem(400, 'Confirm that you want to undo this payment record.');
+      const reason = textField(
+        req.body.reason,
+        'Explain why you are undoing this payment in up to 500 characters.',
+        500,
+      );
+      const net = pairBalance(
+        payment.from, payment.to, expandExpenses(house, today), house.settlements, today,
+      );
+      if (req.body.expectedBalance !== net)
+        problem(409, 'This balance changed. Reopen Undo payment to review the updated balance.');
+      return {
+        $set: {
+          ['settlements.' + index + '.reversedAt']: new Date().toISOString(),
+          ['settlements.' + index + '.reversedBy']: req.user.id,
+          ['settlements.' + index + '.reversalReason']: reason,
+        },
+        $push: {
+          events: activity(
+            req, 'settlement', 'undid a ' + money(payment.amount) + ' payment record',
+            'Originally recorded through ' + payment.method + ' on ' + payment.date + '. Reason: ' + reason,
+          ),
         },
       };
     });

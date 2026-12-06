@@ -418,6 +418,7 @@ function render() {
     dashboard: 'Overview',
     expenses: 'Expenses',
     recurring: 'Recurring bills',
+    payments: 'Payments',
     activity: 'Activity',
     household: 'Household',
   };
@@ -425,6 +426,7 @@ function render() {
     dashboard: renderDashboard,
     expenses: renderExpenses,
     recurring: renderRecurring,
+    payments: renderPayments,
     activity: renderActivity,
     household: renderHousehold,
   };
@@ -436,7 +438,7 @@ function render() {
     )
       .map(
         ([key, label]) =>
-          `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon({ dashboard: 'grid', expenses: 'receipt', recurring: 'repeat', activity: 'activity', household: 'users' }[key])}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`,
+          `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon({ dashboard: 'grid', expenses: 'receipt', recurring: 'repeat', payments: 'wallet', activity: 'activity', household: 'users' }[key])}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`,
       )
       .join(
         '',
@@ -525,9 +527,9 @@ function renderRecurring() {
             const next = instances.findIndex(
               (expense) => expense.date > state.today,
             );
-            const start = Math.max(0, next - 1);
+            const start = next < 0 ? Math.max(0, instances.length - 3) : Math.max(0, next - 1);
             const latest = instances.slice(start, start + 3);
-            return `<article class="recurring-card"><div class="between"><div class="flex">${categoryIcon(r.category)}<div><h3>${h(r.title)}</h3><span class="small muted">${h(first(r.payer))} pays · ${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'}</span></div></div>${icon('repeat')}</div><div class="rc-amount money">${money(r.amount)} <span>/ ${r.frequency === 'monthly' ? 'month' : 'week'}</span></div><p class="small muted">Default for this schedule</p><div class="timeline">${latest
+            return `<article class="recurring-card"><div class="between"><div class="flex">${categoryIcon(r.category)}<div><h3>${h(r.title)}</h3><span class="small muted">${h(first(r.payer))} pays · ${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'}</span></div></div>${icon('repeat')}</div><div class="rc-amount money">${money(r.amount)} <span>/ ${r.frequency === 'monthly' ? 'month' : 'week'}</span></div><p class="small muted">${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}` : 'Default for this schedule'}</p><div class="timeline">${latest
               .map(
                 (e) =>
                   `<div class="timeline-row"><span>${h(r.frequency === 'monthly' ? month(e.date) : day(e.date))} ${e.isOverride ? '<span class="badge override">One-time</span>' : ''}</span><span class="money">${money(e.amount)}</span></div>`,
@@ -540,6 +542,41 @@ function renderRecurring() {
       : `<div class="panel" style="margin-top:22px">${empty('One setup. Less repeating yourself.', 'Create a recurring bill for utilities, internet, or household supplies.', `<button class="btn primary" data-action="new-recurring">${icon('plus')}Set up a recurring bill</button>`)}</div>`
   }<div class="recurring-note">${icon('info')}Upcoming bills appear as the schedule advances. Each bill follows the usual approval process.</div>`;
 }
+function renderPayments() {
+  const payments = [...state.settlements].reverse();
+  return `${pageHead('Payment history', 'Review payments recorded outside Split Happens.')}<div class="panel">${payments.length ? payments.map((payment) => `<article class="payment-row"><div><h3>${h(first(payment.from))} paid ${h(first(payment.to))} · ${money(payment.amount)}</h3><p class="small muted">${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(user(payment.recordedBy).name)}</p>${payment.reversedAt ? `<p class="small">Undone by ${h(user(payment.reversedBy).name)} · ${h(stamp(payment.reversedAt))} CT</p><p class="payment-reason">${h(payment.reversalReason)}</p>` : ''}</div><div>${payment.reversedAt ? '<span class="badge neutral">Undone</span>' : payment.recordedBy === state.currentUserId ? `<button class="btn small" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>` : '<span class="badge approved">Recorded</span>'}</div></article>`).join('') : empty('No payments recorded yet.', 'Use “Record payment” on Overview after paying a roommate outside the app.', '<button class="btn small" data-route="dashboard">Go to overview</button>')}</div><p class="form-hint">Only the person who recorded a payment can undo it. Undoing changes the household balance; it does not refund or transfer money.</p>`;
+}
+function paymentBalanceLabel(from, to, net) {
+  if (!net) return 'All settled up';
+  return net > 0
+    ? `${user(to).name} owes ${user(from).name} ${money(net)}`
+    : `${user(from).name} owes ${user(to).name} ${money(-net)}`;
+}
+function openUndoPayment(id) {
+  const payment = state.settlements.find((item) => item.id === id);
+  if (!payment || payment.reversedAt || payment.recordedBy !== state.currentUserId) return;
+  const net = pairNet(payment.from, payment.to);
+  openDialog(
+    'Undo this payment record?',
+    `${first(payment.from)} paid ${first(payment.to)} · ${money(payment.amount)}`,
+    `<form id="undo-payment-form"><div id="undo-payment-form-error" class="error-box" role="alert" hidden></div><div class="alert warn">${icon('wallet')}This removes the payment’s effect on your household balance. No money is refunded or transferred. The original record stays in payment history.</div><section class="form-section"><p><strong>Current balance:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net))}</p><p><strong>After undo:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net - payment.amount))}</p></section><div class="field form-section"><label for="undo-payment-reason">Why are you undoing this payment?</label><textarea id="undo-payment-reason" maxlength="500" required placeholder="e.g. I entered $100 instead of $10."></textarea><small>Your reason is visible to the household. After undoing, you can record the correct payment from Overview.</small></div></form>`,
+    '<button class="btn" data-action="close">Keep payment</button><button class="btn danger" type="submit" form="undo-payment-form">Undo payment</button>',
+    'compact',
+  );
+  $('#undo-payment-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const reason = $('#undo-payment-reason').value.trim();
+    if (!reason) return showFormError('undo-payment-form', 'Explain why you are undoing this payment.');
+    updateHousehold('/settlements/' + id + '/reverse', 'POST', {
+      confirmed: true, reason, expectedBalance: net,
+    }, {
+      button: event.submitter,
+      form: 'undo-payment-form',
+      message: 'Payment record undone. Household balances are updated.',
+    });
+  });
+}
+
 function renderActivity() {
   const pending = pendingForMe();
   let events = [...state.events];
@@ -887,13 +924,35 @@ function openSchedule(id) {
   openDialog(
     r.title,
     `${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'} · ${first(r.payer)} pays · ${Object.values(r.weights).filter((v) => v > 0).length} included roommates`,
-    `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Schedule default</div><div class="amount money">${money(r.amount)}</div></div><span class="badge neutral">${r.frequency === 'monthly' ? 'Every month' : 'Every week'}</span></div><div class="alert">${icon('shield')}Choose a bill below to review or edit that occurrence.</div><section class="form-section"><h3 style="margin-bottom:6px">Individual bills</h3>${instances.length ? instances.map((e) => `<div class="schedule-row"><div style="flex:1;min-width:110px"><button class="text-btn" style="font-size:12px" data-action="expense" data-id="${h(e.id)}" aria-label="View bill for ${h(fullDate(e.date))}">${h(r.frequency === 'monthly' ? month(e.date) + ' ' + e.date.slice(0, 4) : fullDate(e.date))}</button><div class="small muted">${h(day(e.date))} · ${e.isOverride ? 'One-time change' : statusLabel(status(e))}</div></div><div style="text-align:right"><div class="money">${money(e.amount)}</div>${e.isOverride ? '<span class="badge override" style="font-size:8px;margin-top:4px">Schedule unchanged</span>' : ''}</div><button class="btn small" data-action="edit-expense" data-id="${h(e.id)}">${icon('edit')}Edit this bill</button></div>`).join('') : '<p class="muted small" style="margin:20px 0">No bills to show yet.</p>'}</section><p class="form-hint">Scheduled bills become eligible for approval on their bill date.</p>`,
-    `<button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future default</button><button class="btn primary" data-action="close">Done</button>`,
+    `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Schedule default</div><div class="amount money">${money(r.amount)}</div></div><span class="badge neutral">${r.endDate ? 'Stopped' : r.frequency === 'monthly' ? 'Every month' : 'Every week'}</span></div><div class="alert">${icon('shield')}${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}. Historical bills remain available below.` : 'Choose a bill below to review or edit that occurrence.'}</div><section class="form-section"><h3 style="margin-bottom:6px">Individual bills</h3>${instances.length ? instances.map((e) => `<div class="schedule-row"><div style="flex:1;min-width:110px"><button class="text-btn" style="font-size:12px" data-action="expense" data-id="${h(e.id)}" aria-label="View bill for ${h(fullDate(e.date))}">${h(r.frequency === 'monthly' ? month(e.date) + ' ' + e.date.slice(0, 4) : fullDate(e.date))}</button><div class="small muted">${h(day(e.date))} · ${e.isOverride ? 'One-time change' : statusLabel(status(e))}</div></div><div style="text-align:right"><div class="money">${money(e.amount)}</div>${e.isOverride ? '<span class="badge override" style="font-size:8px;margin-top:4px">Schedule unchanged</span>' : ''}</div><button class="btn small" data-action="edit-expense" data-id="${h(e.id)}">${icon('edit')}Edit this bill</button></div>`).join('') : '<p class="muted small" style="margin:20px 0">No bills to show yet.</p>'}</section><p class="form-hint">Scheduled bills become eligible for approval on their bill date.</p>`,
+    `${r.endDate ? '' : `<button class="btn danger" data-action="stop-schedule" data-id="${h(id)}">Stop recurring bill</button><button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future default</button>`}<button class="btn primary" data-action="close">Done</button>`,
   );
+}
+function openStopSchedule(id) {
+  const r = getRecurring(id);
+  if (!r || r.endDate) return;
+  const endDate = state.today;
+  openDialog(
+    'Stop this recurring bill?',
+    r.title,
+    `<div class="alert warn">${icon('repeat')}<div>No bills will occur after ${h(fullDate(endDate))} (U.S. Central time). All future bills on this schedule will be canceled, including one-time overrides. Today’s and past bills, approvals, and recorded payments stay unchanged.</div></div><p class="form-hint">This schedule cannot be restarted. You can create a new recurring bill later.</p>`,
+    `<button class="btn" data-action="schedule" data-id="${h(id)}">Keep schedule</button><button class="btn danger" id="confirm-stop-schedule">Stop recurring bill</button>`,
+    'compact',
+  );
+  $('#confirm-stop-schedule').addEventListener('click', (event) => {
+    updateHousehold('/recurring/' + id + '/stop', 'POST', {
+      revision: r.revision,
+      endDate,
+    }, {
+      button: event.currentTarget,
+      after: () => openSchedule(id),
+      message: 'Recurring bill stopped. Historical bills are unchanged.',
+    });
+  });
 }
 function openTemplateEditor(id) {
   const r = getRecurring(id);
-  if (!r) return;
+  if (!r || r.endDate) return;
   const future = groupExpenses().filter(
     (e) => e.recurringId === id && e.date > state.today,
   );
@@ -1217,6 +1276,9 @@ document.addEventListener('click', (event) => {
     case 'schedule':
       openSchedule(id);
       break;
+    case 'stop-schedule':
+      openStopSchedule(id);
+      break;
     case 'edit-template':
       openTemplateEditor(id);
       break;
@@ -1225,6 +1287,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'request-change':
       openRequestChange(id);
+      break;
+    case 'undo-payment':
+      openUndoPayment(id);
       break;
     case 'settle':
       openSettle(id);
