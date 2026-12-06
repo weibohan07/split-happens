@@ -21,3 +21,11 @@ npm start
 Open http://localhost:3000. Create an account and a household, then share its invite code so roommates can join with their own accounts.
 
 The app starts with an empty database. Bills use U.S. Central time for their dates. A household view shows past occurrences and the next three upcoming bills per schedule, expanding as time passes. Changes from roommates appear when the household view refreshes. The app records payments made elsewhere. Shared-state undo and the prototype’s evaluation tools were omitted.
+
+## Stop a recurring bill
+
+Under **Recurring bills**, open **Manage schedule**, then choose **Stop recurring bill**. The confirmation shows the cutoff date in U.S. Central time. Stopping keeps today's and past bills, their approvals and comments, and recorded payments. All bills after the cutoff are canceled, including future one-time overrides. The stopped schedule remains available for reviewing history, but its future default can no longer be edited. Create a new schedule if the bill starts again.
+
+## Tests
+
+Run `npm test`. The tests cover recurring dates, stopping schedules, preserved balances, and the stop API's membership and concurrency checks. API tests use an in-memory collection and do not require MongoDB.

@@ -43,6 +43,8 @@ export function expandExpenses(household, today) {
     let revision = 0;
     for (let offset = 0; upcoming < 3; offset++) {
       const date = dateAt(schedule.startDate, schedule.frequency, offset);
+      // Keep history, but cancel every occurrence beyond the inclusive end date.
+      if (schedule.endDate && date > schedule.endDate) break;
       const expenseId = id + '_' + date;
       const record = saved.get(expenseId);
       if (record?.deleted) continue;

@@ -525,9 +525,9 @@ function renderRecurring() {
             const next = instances.findIndex(
               (expense) => expense.date > state.today,
             );
-            const start = Math.max(0, next - 1);
+            const start = next < 0 ? Math.max(0, instances.length - 3) : Math.max(0, next - 1);
             const latest = instances.slice(start, start + 3);
-            return `<article class="recurring-card"><div class="between"><div class="flex">${categoryIcon(r.category)}<div><h3>${h(r.title)}</h3><span class="small muted">${h(first(r.payer))} pays · ${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'}</span></div></div>${icon('repeat')}</div><div class="rc-amount money">${money(r.amount)} <span>/ ${r.frequency === 'monthly' ? 'month' : 'week'}</span></div><p class="small muted">Default for this schedule</p><div class="timeline">${latest
+            return `<article class="recurring-card"><div class="between"><div class="flex">${categoryIcon(r.category)}<div><h3>${h(r.title)}</h3><span class="small muted">${h(first(r.payer))} pays · ${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'}</span></div></div>${icon('repeat')}</div><div class="rc-amount money">${money(r.amount)} <span>/ ${r.frequency === 'monthly' ? 'month' : 'week'}</span></div><p class="small muted">${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}` : 'Default for this schedule'}</p><div class="timeline">${latest
               .map(
                 (e) =>
                   `<div class="timeline-row"><span>${h(r.frequency === 'monthly' ? month(e.date) : day(e.date))} ${e.isOverride ? '<span class="badge override">One-time</span>' : ''}</span><span class="money">${money(e.amount)}</span></div>`,
@@ -887,13 +887,35 @@ function openSchedule(id) {
   openDialog(
     r.title,
     `${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'} · ${first(r.payer)} pays · ${Object.values(r.weights).filter((v) => v > 0).length} included roommates`,
-    `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Schedule default</div><div class="amount money">${money(r.amount)}</div></div><span class="badge neutral">${r.frequency === 'monthly' ? 'Every month' : 'Every week'}</span></div><div class="alert">${icon('shield')}Choose a bill below to review or edit that occurrence.</div><section class="form-section"><h3 style="margin-bottom:6px">Individual bills</h3>${instances.length ? instances.map((e) => `<div class="schedule-row"><div style="flex:1;min-width:110px"><button class="text-btn" style="font-size:12px" data-action="expense" data-id="${h(e.id)}" aria-label="View bill for ${h(fullDate(e.date))}">${h(r.frequency === 'monthly' ? month(e.date) + ' ' + e.date.slice(0, 4) : fullDate(e.date))}</button><div class="small muted">${h(day(e.date))} · ${e.isOverride ? 'One-time change' : statusLabel(status(e))}</div></div><div style="text-align:right"><div class="money">${money(e.amount)}</div>${e.isOverride ? '<span class="badge override" style="font-size:8px;margin-top:4px">Schedule unchanged</span>' : ''}</div><button class="btn small" data-action="edit-expense" data-id="${h(e.id)}">${icon('edit')}Edit this bill</button></div>`).join('') : '<p class="muted small" style="margin:20px 0">No bills to show yet.</p>'}</section><p class="form-hint">Scheduled bills become eligible for approval on their bill date.</p>`,
-    `<button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future default</button><button class="btn primary" data-action="close">Done</button>`,
+    `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Schedule default</div><div class="amount money">${money(r.amount)}</div></div><span class="badge neutral">${r.endDate ? 'Stopped' : r.frequency === 'monthly' ? 'Every month' : 'Every week'}</span></div><div class="alert">${icon('shield')}${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}. Historical bills remain available below.` : 'Choose a bill below to review or edit that occurrence.'}</div><section class="form-section"><h3 style="margin-bottom:6px">Individual bills</h3>${instances.length ? instances.map((e) => `<div class="schedule-row"><div style="flex:1;min-width:110px"><button class="text-btn" style="font-size:12px" data-action="expense" data-id="${h(e.id)}" aria-label="View bill for ${h(fullDate(e.date))}">${h(r.frequency === 'monthly' ? month(e.date) + ' ' + e.date.slice(0, 4) : fullDate(e.date))}</button><div class="small muted">${h(day(e.date))} · ${e.isOverride ? 'One-time change' : statusLabel(status(e))}</div></div><div style="text-align:right"><div class="money">${money(e.amount)}</div>${e.isOverride ? '<span class="badge override" style="font-size:8px;margin-top:4px">Schedule unchanged</span>' : ''}</div><button class="btn small" data-action="edit-expense" data-id="${h(e.id)}">${icon('edit')}Edit this bill</button></div>`).join('') : '<p class="muted small" style="margin:20px 0">No bills to show yet.</p>'}</section><p class="form-hint">Scheduled bills become eligible for approval on their bill date.</p>`,
+    `${r.endDate ? '' : `<button class="btn danger" data-action="stop-schedule" data-id="${h(id)}">Stop recurring bill</button><button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future default</button>`}<button class="btn primary" data-action="close">Done</button>`,
   );
+}
+function openStopSchedule(id) {
+  const r = getRecurring(id);
+  if (!r || r.endDate) return;
+  const endDate = state.today;
+  openDialog(
+    'Stop this recurring bill?',
+    r.title,
+    `<div class="alert warn">${icon('repeat')}<div>No bills will occur after ${h(fullDate(endDate))} (U.S. Central time). All future bills on this schedule will be canceled, including one-time overrides. Today’s and past bills, approvals, and recorded payments stay unchanged.</div></div><p class="form-hint">This schedule cannot be restarted. You can create a new recurring bill later.</p>`,
+    `<button class="btn" data-action="schedule" data-id="${h(id)}">Keep schedule</button><button class="btn danger" id="confirm-stop-schedule">Stop recurring bill</button>`,
+    'compact',
+  );
+  $('#confirm-stop-schedule').addEventListener('click', (event) => {
+    updateHousehold('/recurring/' + id + '/stop', 'POST', {
+      revision: r.revision,
+      endDate,
+    }, {
+      button: event.currentTarget,
+      after: () => openSchedule(id),
+      message: 'Recurring bill stopped. Historical bills are unchanged.',
+    });
+  });
 }
 function openTemplateEditor(id) {
   const r = getRecurring(id);
-  if (!r) return;
+  if (!r || r.endDate) return;
   const future = groupExpenses().filter(
     (e) => e.recurringId === id && e.date > state.today,
   );
@@ -1216,6 +1238,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'schedule':
       openSchedule(id);
+      break;
+    case 'stop-schedule':
+      openStopSchedule(id);
       break;
     case 'edit-template':
       openTemplateEditor(id);
