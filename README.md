@@ -28,4 +28,8 @@ Under **Recurring bills**, open **Manage schedule**, then choose **Stop recurrin
 
 ## Tests
 
-Run `npm test`. The tests cover recurring dates, stopping schedules, preserved balances, and the stop API's membership and concurrency checks. API tests use an in-memory collection and do not require MongoDB.
+Run `npm test`. The tests cover recurring dates, stopping schedules, payment reversals, preserved balances, and the APIs' membership and concurrency checks. API tests use an in-memory collection and do not require MongoDB.
+
+## Undo a recorded payment
+
+Open **Payments** to see the household's payment history. The person who recorded a payment can choose **Undo payment**, review the current and resulting balances, and enter a reason. Undoing removes the payment's effect on balances; it does not transfer or refund money. The original payment stays in history marked **Undone**, with the reason, time, and person who undid it. Household activity also records the correction. To fix an amount, undo the incorrect record and record the correct payment from **Overview**.
