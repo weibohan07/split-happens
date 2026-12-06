@@ -155,7 +155,10 @@ try {
   });
 
   api.get('/me', async (req, res) => res.json(await accountView(req.user)));
-  api.use('/households', householdRoutes(households, users, userProfile));
+  api.use(
+    '/households',
+    householdRoutes(households, users, userProfile, db.collection('receipts')),
+  );
   api.use((_req, res) =>
     res.status(404).json({ error: 'This page could not be found.' }),
   );
