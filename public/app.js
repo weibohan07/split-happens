@@ -418,6 +418,7 @@ function render() {
     dashboard: 'Overview',
     expenses: 'Expenses',
     recurring: 'Recurring bills',
+    payments: 'Payments',
     activity: 'Activity',
     household: 'Household',
   };
@@ -425,6 +426,7 @@ function render() {
     dashboard: renderDashboard,
     expenses: renderExpenses,
     recurring: renderRecurring,
+    payments: renderPayments,
     activity: renderActivity,
     household: renderHousehold,
   };
@@ -436,7 +438,7 @@ function render() {
     )
       .map(
         ([key, label]) =>
-          `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon({ dashboard: 'grid', expenses: 'receipt', recurring: 'repeat', activity: 'activity', household: 'users' }[key])}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`,
+          `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon({ dashboard: 'grid', expenses: 'receipt', recurring: 'repeat', payments: 'wallet', activity: 'activity', household: 'users' }[key])}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`,
       )
       .join(
         '',
@@ -540,6 +542,41 @@ function renderRecurring() {
       : `<div class="panel" style="margin-top:22px">${empty('One setup. Less repeating yourself.', 'Create a recurring bill for utilities, internet, or household supplies.', `<button class="btn primary" data-action="new-recurring">${icon('plus')}Set up a recurring bill</button>`)}</div>`
   }<div class="recurring-note">${icon('info')}Upcoming bills appear as the schedule advances. Each bill follows the usual approval process.</div>`;
 }
+function renderPayments() {
+  const payments = [...state.settlements].reverse();
+  return `${pageHead('Payment history', 'Review payments recorded outside Split Happens.')}<div class="panel">${payments.length ? payments.map((payment) => `<article class="payment-row"><div><h3>${h(first(payment.from))} paid ${h(first(payment.to))} · ${money(payment.amount)}</h3><p class="small muted">${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(user(payment.recordedBy).name)}</p>${payment.reversedAt ? `<p class="small">Undone by ${h(user(payment.reversedBy).name)} · ${h(stamp(payment.reversedAt))} CT</p><p class="payment-reason">${h(payment.reversalReason)}</p>` : ''}</div><div>${payment.reversedAt ? '<span class="badge neutral">Undone</span>' : payment.recordedBy === state.currentUserId ? `<button class="btn small" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>` : '<span class="badge approved">Recorded</span>'}</div></article>`).join('') : empty('No payments recorded yet.', 'Use “Record payment” on Overview after paying a roommate outside the app.', '<button class="btn small" data-route="dashboard">Go to overview</button>')}</div><p class="form-hint">Only the person who recorded a payment can undo it. Undoing changes the household balance; it does not refund or transfer money.</p>`;
+}
+function paymentBalanceLabel(from, to, net) {
+  if (!net) return 'All settled up';
+  return net > 0
+    ? `${user(to).name} owes ${user(from).name} ${money(net)}`
+    : `${user(from).name} owes ${user(to).name} ${money(-net)}`;
+}
+function openUndoPayment(id) {
+  const payment = state.settlements.find((item) => item.id === id);
+  if (!payment || payment.reversedAt || payment.recordedBy !== state.currentUserId) return;
+  const net = pairNet(payment.from, payment.to);
+  openDialog(
+    'Undo this payment record?',
+    `${first(payment.from)} paid ${first(payment.to)} · ${money(payment.amount)}`,
+    `<form id="undo-payment-form"><div id="undo-payment-form-error" class="error-box" role="alert" hidden></div><div class="alert warn">${icon('wallet')}This removes the payment’s effect on your household balance. No money is refunded or transferred. The original record stays in payment history.</div><section class="form-section"><p><strong>Current balance:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net))}</p><p><strong>After undo:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net - payment.amount))}</p></section><div class="field form-section"><label for="undo-payment-reason">Why are you undoing this payment?</label><textarea id="undo-payment-reason" maxlength="500" required placeholder="e.g. I entered $100 instead of $10."></textarea><small>Your reason is visible to the household. After undoing, you can record the correct payment from Overview.</small></div></form>`,
+    '<button class="btn" data-action="close">Keep payment</button><button class="btn danger" type="submit" form="undo-payment-form">Undo payment</button>',
+    'compact',
+  );
+  $('#undo-payment-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const reason = $('#undo-payment-reason').value.trim();
+    if (!reason) return showFormError('undo-payment-form', 'Explain why you are undoing this payment.');
+    updateHousehold('/settlements/' + id + '/reverse', 'POST', {
+      confirmed: true, reason, expectedBalance: net,
+    }, {
+      button: event.submitter,
+      form: 'undo-payment-form',
+      message: 'Payment record undone. Household balances are updated.',
+    });
+  });
+}
+
 function renderActivity() {
   const pending = pendingForMe();
   let events = [...state.events];
@@ -1250,6 +1287,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'request-change':
       openRequestChange(id);
+      break;
+    case 'undo-payment':
+      openUndoPayment(id);
       break;
     case 'settle':
       openSettle(id);
