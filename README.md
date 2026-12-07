@@ -56,6 +56,3 @@ Choose your name at the bottom of the sidebar to change your name or password. C
 
 Open **Payments** to see the household's payment history. The person who recorded a payment can choose **Undo payment**, review the current and resulting balances, and enter a reason. Undoing removes the payment's effect on balances; it does not transfer or refund money. The original payment stays in history marked **Undone**, with the reason, time, and person who undid it. Household activity also records the correction. To fix an amount, undo the incorrect record and record the correct payment from **Overview**.
 
-## Design credit
-
-The interface follows [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky ([@heydamir](https://x.com/heydamir)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
