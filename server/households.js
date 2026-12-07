@@ -4,6 +4,8 @@ import {
   CATEGORIES,
   currentDate,
   freshApprovals,
+  involves,
+  leaveBlockers,
   money,
   pairBalance,
   rawStatus,
@@ -105,6 +107,64 @@ export function householdRoutes(households, users, profile, receipts) {
     res.json(await view(house, today));
   });
 
+  router.patch('/:houseId', async (req, res) => {
+    await change(req, res, 200, (house) => {
+      const name = textField(
+        req.body.name,
+        'Give your household a name up to 45 characters.',
+        45,
+      );
+      if (name === house.name) return null;
+      return {
+        $set: { name },
+        $push: {
+          events: activity(
+            req,
+            'household',
+            'renamed the household',
+            house.name + ' → ' + name,
+          ),
+        },
+      };
+    });
+  });
+
+  router.delete('/:houseId/members/me', async (req, res) => {
+    await saveChange(req, (house, today) => {
+      const id = req.user.id;
+      const blockers = leaveBlockers(id, {
+        members: house.members,
+        expenses: expandExpenses(house, today),
+        recurring: house.recurring.map(scheduleView),
+        settlements: house.settlements,
+        today,
+      });
+      if (Object.values(blockers).some((items) => items.length))
+        problem(
+          409,
+          'Settle your balances and clear the bills that still include you before leaving.',
+        );
+      const update = {
+        $pull: { members: id },
+        $addToSet: { formerMembers: id },
+        $push: {
+          events: activity(
+            req,
+            'household',
+            'left the household',
+            'Past bills and payments are unchanged.',
+          ),
+        },
+      };
+      // Members are stored in the order they joined.
+      const successor = house.members.find((member) => member !== id);
+      if (house.createdBy === id && successor)
+        update.$set = { createdBy: successor };
+      return update;
+    });
+    res.sendStatus(204);
+  });
+
   router.post('/:houseId/rotate-invite', async (req, res) => {
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
@@ -184,14 +244,12 @@ export function householdRoutes(households, users, profile, receipts) {
   router.patch('/:houseId/expenses/:expenseId', async (req, res) => {
     await change(req, res, 200, (house, today) => {
       const previous = findExpense(req, house, today, true);
+      verifyOpen(house, previous);
       const scheduledDate = previous.recurringId ? previous.date : null;
       const fields = expenseFields(req.body, house.members, scheduledDate);
       const { weights, ...details } = fields;
-      const sameSplit = Object.keys(weights).every(
-        (id) => weights[id] === (previous.weights[id] || 0),
-      );
       if (
-        sameSplit &&
+        sameWeights(weights, previous.weights) &&
         Object.entries(details).every(([key, value]) => previous[key] === value)
       )
         return null;
@@ -229,6 +287,7 @@ export function householdRoutes(households, users, profile, receipts) {
     let receiptId;
     const { house: saved } = await saveChange(req, (house, today) => {
       const previous = findExpense(req, house, today);
+      verifyOpen(house, previous);
       receiptId = house.receipts?.[previous.id]?.id;
       const event = activity(
         req,
@@ -320,6 +379,7 @@ export function householdRoutes(households, users, profile, receipts) {
   router.post('/:houseId/expenses/:expenseId/review', async (req, res) => {
     await change(req, res, 200, (house, today) => {
       const expense = findExpense(req, house, today, true);
+      verifyOpen(house, expense);
       const id = req.user.id;
       const cents = shares(expense)[id];
       if (expense.date > today || !(cents > 0)) {
@@ -447,13 +507,27 @@ export function householdRoutes(households, users, profile, receipts) {
       if (schedule.endDate) problem(409, 'This recurring bill has been stopped.');
       verifyRevision(req, schedule.defaults.length - 1);
       const amount = validateAmount(req.body.amount);
-      if (amount === schedule.defaults.at(-1).amount) return null;
+      const current = scheduleView(schedule);
+      // An amount on its own keeps the current split.
+      const { payer, weights } =
+        req.body.payer === undefined && req.body.weights === undefined
+          ? current
+          : splitFields(req.body, house.members);
+      if (
+        amount === current.amount &&
+        payer === current.payer &&
+        sameWeights(weights, current.weights)
+      )
+        return null;
+      const count = requiredIds({ amount, weights }).length;
 
       return {
         $push: {
           ['recurring.' + index + '.defaults']: {
             after: today,
             amount,
+            payer,
+            weights,
             editor: req.user.id,
           },
           events: activity(
@@ -462,7 +536,10 @@ export function householdRoutes(households, users, profile, receipts) {
             'updated the ' + schedule.title + ' schedule',
             'New default: ' +
               money(amount) +
-              '. Only future bills following the schedule changed.',
+              ' split between ' +
+              count +
+              (count === 1 ? ' roommate.' : ' roommates.') +
+              ' Only future bills following the schedule changed.',
           ),
         },
       };
@@ -577,6 +654,8 @@ export function householdRoutes(households, users, profile, receipts) {
       if (payment.recordedBy !== req.user.id)
         problem(403, 'Only the person who recorded this payment can undo it.');
       if (payment.reversedAt) return null;
+      if (![payment.from, payment.to].every((id) => house.members.includes(id)))
+        problem(409, 'This payment includes someone who left, so it can’t be undone.');
       if (req.body.confirmed !== true)
         problem(400, 'Confirm that you want to undo this payment record.');
       const reason = textField(
@@ -651,8 +730,10 @@ export function householdRoutes(households, users, profile, receipts) {
       settlements,
       events,
     } = house;
+    // Past bills still name the people who left.
+    const ids = [...members, ...(house.formerMembers || [])];
     const memberProfiles = await users
-      .find({ _id: { $in: members } }, { projection: { passwordHash: 0 } })
+      .find({ _id: { $in: ids } }, { projection: { passwordHash: 0 } })
       .toArray();
     return {
       household: { id, name, code, members, createdBy },
@@ -697,7 +778,7 @@ function validateAmount(amount, max = 100000000) {
 }
 
 function expenseFields(body, members, scheduledDate = null) {
-  const { date, payer, category, weights } = body;
+  const { date, category } = body;
   if (scheduledDate) {
     if (date !== scheduledDate)
       problem(400, 'A recurring bill keeps its scheduled date.');
@@ -711,10 +792,30 @@ function expenseFields(body, members, scheduledDate = null) {
   ) {
     problem(400, 'Choose a valid bill date between 2000 and 2099.');
   }
-  if (!members.includes(payer))
-    problem(400, 'Choose a payer from this household.');
   if (!CATEGORIES.includes(category))
     problem(400, 'Choose an expense category.');
+  return {
+    title: textField(
+      body.title,
+      'Enter an expense name up to 80 characters.',
+      80,
+    ),
+    notes: textField(
+      body.notes,
+      'Keep expense notes to 500 characters.',
+      500,
+      true,
+    ),
+    amount: validateAmount(body.amount),
+    date,
+    category,
+    ...splitFields(body, members),
+  };
+}
+
+function splitFields({ payer, weights }, members) {
+  if (!members.includes(payer))
+    problem(400, 'Choose a payer from this household.');
   if (
     !weights ||
     typeof weights !== 'object' ||
@@ -744,24 +845,20 @@ function expenseFields(body, members, scheduledDate = null) {
   if (!Object.values(orderedWeights).some((weight) => weight > 0)) {
     problem(400, 'Include at least one roommate with a positive weight.');
   }
-  return {
-    title: textField(
-      body.title,
-      'Enter an expense name up to 80 characters.',
-      80,
-    ),
-    notes: textField(
-      body.notes,
-      'Keep expense notes to 500 characters.',
-      500,
-      true,
-    ),
-    amount: validateAmount(body.amount),
-    date,
-    payer,
-    category,
-    weights: orderedWeights,
-  };
+  return { payer, weights: orderedWeights };
+}
+
+function sameWeights(weights, previous) {
+  return Object.keys(weights).every((id) => weights[id] === (previous[id] || 0));
+}
+
+// Changing a bill after someone leaves would reopen a balance they already settled.
+function verifyOpen(house, expense) {
+  const left = (house.formerMembers || []).some(
+    (id) => !house.members.includes(id) && involves(expense, id),
+  );
+  if (left)
+    problem(409, 'This bill includes someone who left, so it can’t be changed.');
 }
 
 function verifyRevision(req, revision) {

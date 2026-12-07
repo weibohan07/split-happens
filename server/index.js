@@ -7,6 +7,10 @@ import session from 'express-session';
 import { MongoClient } from 'mongodb';
 import { householdRoutes } from './households.js';
 
+const NAME_RULE = 'Enter a name up to 50 characters.';
+const PASSWORD_RULE =
+  'Use a password of at least 8 characters and at most 72 UTF-8 bytes.';
+
 const { MONGODB_URI, SESSION_SECRET, PORT = '3000' } = process.env;
 if (!MONGODB_URI || !SESSION_SECRET) {
   console.error(
@@ -69,39 +73,18 @@ try {
   api.post('/auth/register', async (req, res) => {
     const { password } = req.body;
     const email = normalizeEmail(req.body.email);
-    const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
-    if (!name || name.length > 50)
-      return res
-        .status(400)
-        .json({ error: 'Enter a name up to 50 characters.' });
+    const name = normalizeName(req.body.name);
+    if (!name) return res.status(400).json({ error: NAME_RULE });
     if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       return res.status(400).json({ error: 'Enter a valid email address.' });
     }
-    if (
-      typeof password !== 'string' ||
-      password.length < 8 ||
-      bcrypt.truncates(password)
-    ) {
-      return res
-        .status(400)
-        .json({
-          error:
-            'Use a password of at least 8 characters and at most 72 UTF-8 bytes.',
-        });
-    }
-    const initials = name
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((part) => Array.from(part)[0])
-      .join('')
-      .toUpperCase();
+    if (!validPassword(password))
+      return res.status(400).json({ error: PASSWORD_RULE });
     const user = {
       _id: randomUUID(),
       name,
       email,
-      initials,
-      color: '#e5edcd',
-      ink: '#657d43',
+      initials: initialsOf(name),
       passwordHash: await bcrypt.hash(password, 12),
     };
     try {
@@ -155,6 +138,38 @@ try {
   });
 
   api.get('/me', async (req, res) => res.json(await accountView(req.user)));
+  api.patch('/me', async (req, res) => {
+    const name = normalizeName(req.body.name);
+    if (!name) return res.status(400).json({ error: NAME_RULE });
+    const changes = { name, initials: initialsOf(name) };
+    await users.updateOne({ _id: req.user.id }, { $set: changes });
+    // Roommates refresh a household only when its version changes.
+    await households.updateMany(
+      { $or: [{ members: req.user.id }, { formerMembers: req.user.id }] },
+      { $inc: { version: 1 } },
+    );
+    res.json({ user: { ...req.user, ...changes } });
+  });
+  api.post('/me/password', async (req, res) => {
+    const { currentPassword, newPassword } = req.body;
+    const { passwordHash } = await users.findOne({ _id: req.user.id });
+    if (
+      typeof currentPassword !== 'string' ||
+      bcrypt.truncates(currentPassword) ||
+      !(await bcrypt.compare(currentPassword, passwordHash))
+    )
+      return res
+        .status(400)
+        .json({ error: 'Your current password is incorrect.' });
+    if (!validPassword(newPassword))
+      return res.status(400).json({ error: PASSWORD_RULE });
+    await users.updateOne(
+      { _id: req.user.id },
+      { $set: { passwordHash: await bcrypt.hash(newPassword, 12) } },
+    );
+    await signIn(req, req.user.id);
+    res.sendStatus(204);
+  });
   api.use(
     '/households',
     householdRoutes(households, users, userProfile, db.collection('receipts')),
@@ -210,8 +225,30 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function userProfile({ _id, id, name, email, initials, color, ink }) {
-  return { id: _id || id, name, email, initials, color, ink };
+function normalizeName(value) {
+  const name = typeof value === 'string' ? value.trim() : '';
+  return name.length <= 50 ? name : '';
+}
+
+function initialsOf(name) {
+  return name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => Array.from(part)[0])
+    .join('')
+    .toUpperCase();
+}
+
+function validPassword(password) {
+  return (
+    typeof password === 'string' &&
+    password.length >= 8 &&
+    !bcrypt.truncates(password)
+  );
+}
+
+function userProfile({ _id, id, name, email, initials }) {
+  return { id: _id || id, name, email, initials };
 }
 
 async function signIn(req, id) {
