@@ -22,10 +22,29 @@ Open http://localhost:3000. Create an account and a household, then share its in
 
 The app starts with an empty database. Bills use U.S. Central time for their dates. A household view shows past occurrences and the next three upcoming bills per schedule, expanding as time passes. Changes from roommates appear when the household view refreshes. The app records payments made elsewhere. Shared-state undo and the prototype’s evaluation tools were omitted.
 
+## Change who shares a recurring bill
+
+Under **Recurring bills**, open **Manage schedule**, then choose **Edit future bills** to change the amount, the payer, or anyone's weight. Use this to include a new roommate. Changes apply to bills after today; past bills and one-time changes stay as they are.
+
 ## Stop a recurring bill
 
-Under **Recurring bills**, open **Manage schedule**, then choose **Stop recurring bill**. The confirmation shows the cutoff date in U.S. Central time. Stopping keeps today's and past bills, their approvals and comments, and recorded payments. All bills after the cutoff are canceled, including future one-time overrides. The stopped schedule remains available for reviewing history, but its future default can no longer be edited. Create a new schedule if the bill starts again.
+Under **Recurring bills**, open **Manage schedule**, then choose **Stop schedule**. The confirmation shows the cutoff date in U.S. Central time. Stopping keeps today's and past bills, their approvals and comments, and recorded payments. All bills after the cutoff are canceled, including future one-time overrides. The stopped schedule remains available for reviewing history, but its future bills can no longer be edited. Create a new schedule if the bill starts again.
+
+## Rename or leave a household
+
+Any member can choose **Rename** on the **Household** page. The change is recorded in household activity.
+
+To leave, choose **Leave** on the same page. You can leave once your balance with every roommate is $0.00 and no unfinished bill, upcoming bill, or active schedule includes you. Until then, the dialog lists what is left with a button to fix each item. After someone leaves:
+
+- Their name stays on past bills and payments. Those records can no longer be edited, removed, or undone, because that would reopen a settled balance. Comments and receipts still work.
+- If they created the household, the member who joined earliest becomes the creator and can replace the invite code.
+- If they were the last member, the household is kept and can be rejoined with its invite code.
+
+## Edit your profile
+
+Choose your name at the bottom of the sidebar to change your name or password. Changing your password does not sign out your other devices.
 
 ## Undo a recorded payment
 
 Open **Payments** to see the household's payment history. The person who recorded a payment can choose **Undo payment**, review the current and resulting balances, and enter a reason. Undoing removes the payment's effect on balances; it does not transfer or refund money. The original payment stays in history marked **Undone**, with the reason, time, and person who undid it. Household activity also records the correction. To fix an amount, undo the incorrect record and record the correct payment from **Overview**.
+
