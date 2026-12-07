@@ -2,6 +2,8 @@ import {
   TIME_ZONE,
   allocate,
   expenseStatus,
+  involves,
+  leaveBlockers,
   money,
   pairBalance,
   shares,
@@ -19,11 +21,8 @@ const icons = {
   users:
     '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.87"/><circle cx="9" cy="7" r="4"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  chevron: '<path d="m9 5 7 7-7 7"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
   arrow: '<path d="M5 12h14m-5-5 5 5-5 5"/>',
-  arrowUp: '<path d="M7 17 17 7M7 7h10v10"/>',
-  arrowDown: '<path d="M7 7 17 17M7 17h10V7"/>',
   calendar:
     '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M16 3v4M8 3v4M3 11h18m-13 4h2m4 0h2"/>',
   check: '<path d="m5 12 4 4L19 6"/>',
@@ -32,27 +31,18 @@ const icons = {
   cart: '<path d="M3 3h2l3 12h11l2-9H6m2 9-1 3h12"/><circle cx="9" cy="21" r=".8"/><circle cx="18" cy="21" r=".8"/>',
   bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
   wifi: '<path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0"/><circle cx="12" cy="20" r=".6"/>',
-  coffee:
-    '<path d="M4 8h12v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM16 9h2a3 3 0 0 1 0 6h-2M6 3v2m4-3v3m4-2v2M2 22h18"/>',
-  spark:
-    '<path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/>',
-  shield:
-    '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6z"/><path d="m8 12 3 3 5-6"/>',
+  ticket:
+    '<path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2zM13 5v2m0 4v2m0 4v2"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   close: '<path d="m6 6 12 12M6 18 18 6"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>',
-  edit: '<path d="m16 3 5 5-12 12-6 1 1-6zM14 5l5 5"/>',
   trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
   copy: '<rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
   comment: '<path d="M21 11a8 8 0 0 1-8 8H7l-5 3 2-6a8 8 0 1 1 17-5z"/>',
   wallet:
     '<path d="M20 7H5a2 2 0 0 1 0-4h12v4M3 5v14a2 2 0 0 0 2 2h15V7m0 5h-6v5h6"/><path d="M16 14.5h.01"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
-  logout: '<path d="M9 21H4V3h5m5 5 5 4-5 4M8 12h11"/>',
-  link: '<path d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m0 2 1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0" transform="translate(2 1) scale(.9)"/>',
   split: '<path d="M4 16 10 4h10l-6 12z"/><path d="M4 20h10l6-12"/>',
-  arrowLeft: '<path d="M19 12H5m5-5-5 5 5 5"/>',
-  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V6a4 4 0 0 1 8 0v4m-4 5v2"/>',
 };
 function icon(name, extra = '') {
   return `<svg class="icon ${extra}" aria-hidden="true" viewBox="0 0 24 24">${icons[name] || icons.receipt}</svg>`;
@@ -78,9 +68,6 @@ function parseMoney(raw, max = 100000000) {
 function day(date, opts = { month: 'short', day: 'numeric' }) {
   return new Date(date + 'T12:00:00').toLocaleDateString('en-US', opts);
 }
-function month(date) {
-  return day(date, { month: 'long' });
-}
 function fullDate(date) {
   return day(date, { month: 'long', day: 'numeric', year: 'numeric' });
 }
@@ -94,16 +81,15 @@ function stamp(date) {
   });
 }
 const CATEGORY = {
-  Groceries: { icon: 'cart', class: 'groceries' },
-  Utilities: { icon: 'bolt', class: 'utilities' },
-  Internet: { icon: 'wifi', class: 'internet' },
-  Household: { icon: 'home', class: 'household' },
-  Fun: { icon: 'spark', class: 'fun' },
-  Other: { icon: 'coffee', class: 'other' },
+  Groceries: 'cart',
+  Utilities: 'bolt',
+  Internet: 'wifi',
+  Household: 'home',
+  Fun: 'ticket',
+  Other: 'receipt',
 };
 function categoryIcon(category) {
-  const c = CATEGORY[category] || CATEGORY.Other;
-  return `<span class="category-icon ${c.class}">${icon(c.icon)}</span>`;
+  return `<span class="category-icon">${icon(CATEGORY[category] || CATEGORY.Other)}</span>`;
 }
 const blankState = () => ({
   users: [],
@@ -135,8 +121,6 @@ function user(id) {
       id,
       name: 'Former member',
       initials: '?',
-      color: '#edf0e5',
-      ink: '#7b8970',
     }
   );
 }
@@ -168,14 +152,37 @@ function getRecurring(id) {
   return groupRecurring().find((e) => e.id === id);
 }
 function avatar(id, size = '') {
-  const u = user(id);
-  return `<span class="avatar ${size}" style="background:${u.color};color:${u.ink}" aria-hidden="true">${h(u.initials)}</span>`;
+  return `<span class="avatar ${size}" aria-hidden="true">${h(user(id).initials)}</span>`;
 }
 function nameLabel(id) {
-  return (
-    h(first(id)) +
-    (id === state.currentUserId ? ' <span class="muted">(you)</span>' : '')
+  const note =
+    id === state.currentUserId
+      ? ' (you)'
+      : memberIds().includes(id)
+        ? ''
+        : ' (left)';
+  return h(first(id)) + (note && `<span class="muted">${note}</span>`);
+}
+// Bills with someone who left are kept as history, matching the server's rule.
+function isLocked(expense) {
+  return [expense.payer, ...Object.keys(expense.weights)].some(
+    (id) => involves(expense, id) && !memberIds().includes(id),
   );
+}
+function shareTone(id) {
+  if (id === state.currentUserId) return 'you';
+  const others = state.users.filter((u) => u.id !== state.currentUserId);
+  return 'tone-' + ((Math.max(0, others.findIndex((u) => u.id === id)) % 4) + 1);
+}
+// One segment per share, outlined until that person approves.
+function splitBar(split, approvals) {
+  return Object.entries(split)
+    .filter(([, cents]) => cents > 0)
+    .map(
+      ([id, cents]) =>
+        `<span class="share ${shareTone(id)} ${approvals && approvals[id] !== 'approved' ? 'open' : ''}" style="flex-grow:${cents}"></span>`,
+    )
+    .join('');
 }
 function status(e) {
   return expenseStatus(e, state.today);
@@ -191,7 +198,10 @@ function statusLabel(s) {
   );
 }
 function badge(s, label) {
-  return `<span class="badge ${h(s)}"><span class="dot"></span>${h(label || statusLabel(s))}</span>`;
+  return `<span class="status ${h(s)}">${h(label || statusLabel(s))}</span>`;
+}
+function plural(count, word) {
+  return count + ' ' + word + (count === 1 ? '' : 's');
 }
 function pendingForMe() {
   return groupExpenses().filter(
@@ -235,7 +245,7 @@ function nextOccurrence(r) {
 function toast(message, error = false) {
   clearTimeout(toastTimer);
   $('#toast-area').innerHTML =
-    `<div class="toast ${error ? 'error' : ''}">${icon(error ? 'info' : 'checkCircle')}<span>${h(message)}</span><button class="close-toast" data-action="dismiss-toast" aria-label="Dismiss notification">×</button></div>`;
+    `<div class="toast ${error ? 'error' : ''}">${icon(error ? 'info' : 'checkCircle')}<span>${h(message)}</span><button class="icon-btn" data-action="dismiss-toast" aria-label="Dismiss notification">${icon('close')}</button></div>`;
   toastTimer = setTimeout(() => {
     $('#toast-area').innerHTML = '';
   }, 10000);
@@ -352,6 +362,8 @@ async function refreshHousehold() {
       clearAccount();
       toast(error.message, true);
     }
+    // They may have left this household in another tab.
+    if (state === previous && !busy && error.status === 404) bootstrap();
   } finally {
     refreshing = false;
   }
@@ -406,13 +418,24 @@ function updateHousehold(
 }
 
 function empty(title, text, button = '') {
-  return `<div class="empty-state"><div class="empty-icon">${icon('receipt')}</div><h3>${h(title)}</h3><p>${h(text)}</p>${button}</div>`;
+  return `<div class="empty-state"><h3>${h(title)}</h3><p>${h(text)}</p>${button}</div>`;
 }
 function brand() {
-  return `<span class="brand"><span class="brand-mark">${icon('split')}</span><span>split happens<em>.</em></span></span>`;
+  return `<span class="brand"><span class="brand-mark">${icon('split')}</span>split happens</span>`;
 }
-function pageHead(title, subtitle, action = '', eyebrow = '') {
-  return `<header class="page-head"><div>${eyebrow ? `<div class="eyebrow">${h(eyebrow)}</div>` : ''}<h1 id="page-title" tabindex="-1">${h(title)}</h1><p>${h(subtitle)}</p></div>${action}</header>`;
+function pageHead(title, subtitle, action = '') {
+  return `<header class="page-head"><div><h1 id="page-title" tabindex="-1">${h(title)}</h1><p>${h(subtitle)}</p></div>${action}</header>`;
+}
+function note(iconName, html, className = '') {
+  return `<div class="note ${className}">${icon(iconName)}<div>${html}</div></div>`;
+}
+function tabs(label, action, current, options) {
+  return `<div class="tabs" role="group" aria-label="${label}">${options
+    .map(
+      ([id, text]) =>
+        `<button class="tab ${current === id ? 'active' : ''}" data-action="${action}" data-id="${id}" aria-pressed="${current === id}">${text}</button>`,
+    )
+    .join('')}</div>`;
 }
 function render() {
   if (!me()) {
@@ -424,43 +447,61 @@ function render() {
     return;
   }
   const pages = {
-    dashboard: 'Overview',
-    expenses: 'Expenses',
-    recurring: 'Recurring bills',
-    payments: 'Payments',
-    activity: 'Activity',
-    household: 'Household',
+    dashboard: ['Overview', 'grid', renderDashboard],
+    expenses: ['Expenses', 'receipt', renderExpenses],
+    recurring: ['Recurring bills', 'repeat', renderRecurring],
+    payments: ['Payments', 'wallet', renderPayments],
+    activity: ['Activity', 'activity', renderActivity],
+    household: ['Household', 'users', renderHousehold],
   };
-  const content = {
-    dashboard: renderDashboard,
-    expenses: renderExpenses,
-    recurring: renderRecurring,
-    payments: renderPayments,
-    activity: renderActivity,
-    household: renderHousehold,
-  };
-  if (!content[view.page]) view.page = 'dashboard';
+  if (!pages[view.page]) view.page = 'dashboard';
   const pending = pendingForMe().length;
-  $('#app').innerHTML =
-    `<button class="mobile-shade ${view.mobileOpen ? 'open' : ''}" data-action="menu" aria-label="Close navigation"></button><aside class="sidebar ${view.mobileOpen ? 'open' : ''}" aria-label="Main navigation">${brand()}<button class="house-switch" data-action="houses"><span class="house-icon">${icon('home')}</span><span style="flex:1;min-width:0"><strong>${h(house().name)}</strong><span class="small muted">${memberIds().length} ${memberIds().length === 1 ? 'roommate' : 'roommates'} · USD</span></span>${icon('down')}</button><div class="nav-label">YOUR HOUSEHOLD</div><nav class="navigation">${Object.entries(
-      pages,
+  const links = Object.entries(pages)
+    .map(
+      ([key, [label, iconName]]) =>
+        `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon(iconName)}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}<span class="sr-only"> waiting for your approval</span></span>` : ''}</button>`,
     )
-      .map(
-        ([key, label]) =>
-          `<button class="nav-link ${view.page === key ? 'active' : ''}" data-route="${key}" ${view.page === key ? 'aria-current="page"' : ''}>${icon({ dashboard: 'grid', expenses: 'receipt', recurring: 'repeat', payments: 'wallet', activity: 'activity', household: 'users' }[key])}<span>${label}</span>${key === 'activity' && pending ? `<span class="nav-count">${pending}</span>` : ''}</button>`,
-      )
-      .join(
-        '',
-      )}</nav><div class="sidebar-bottom"><div class="sidebar-note"><div class="eyebrow">Shared home. Clear money.</div><p>Fewer awkward reminders.<br>More room for the good stuff.</p></div><button class="profile-button" data-action="account">${avatar(me().id)}<span style="flex:1"><strong>${h(me().name)}</strong><span class="small muted">Account</span></span>${icon('down')}</button></div></aside><div class="workspace"><header class="topbar"><div class="flex"><button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation" aria-expanded="${view.mobileOpen}">${icon('menu')}</button><div class="breadcrumb">${icon('home')}<span>${h(house().name)}</span>${icon('chevron')}<span class="active">${pages[view.page]}</span></div></div><div class="topbar-right"><div class="date-label">${icon('calendar')}${h(day(state.today, { month: 'long', year: 'numeric' }))}</div><button class="btn small" data-action="invite">${icon('users')}<span>Invite roommate</span></button></div></header><main class="content" id="main-content">${content[view.page]()}<div class="footer-note">${icon('lock')}Split Happens <span>·</span> Payments are recorded here.</div></main></div>`;
+    .join('');
+  $('#app').innerHTML = `
+    <button class="mobile-shade ${view.mobileOpen ? 'open' : ''}" data-action="menu" aria-label="Close navigation"></button>
+    <aside class="sidebar ${view.mobileOpen ? 'open' : ''}" aria-label="Main navigation">
+      ${brand()}
+      <button class="house-switch" data-action="houses">
+        <span class="row-copy"><strong>${h(house().name)}</strong><small>${plural(memberIds().length, 'roommate')}</small></span>
+        ${icon('down')}
+      </button>
+      <nav class="navigation">${links}</nav>
+      <button class="profile-button" data-action="account">
+        ${avatar(me().id)}
+        <span class="row-copy"><strong>${h(me().name)}</strong><small>Account</small></span>
+      </button>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="icon-btn mobile-menu" data-action="menu" aria-label="Open navigation" aria-expanded="${view.mobileOpen}">${icon('menu')}</button>
+        <div class="topbar-title"><strong>${h(house().name)}</strong><span>${h(day(state.today, { month: 'long', year: 'numeric' }))}</span></div>
+        <button class="btn small" data-action="invite">Invite roommate</button>
+      </header>
+      <main class="content" id="main-content">
+        ${pages[view.page][2]()}
+        <p class="footer-note">Split Happens records payments you make elsewhere. It never moves money.</p>
+      </main>
+    </div>`;
 }
 function expenseRow(e) {
   const st = status(e);
-  return `<button class="expense-row" data-action="expense" data-id="${h(e.id)}">${categoryIcon(e.category)}<span class="row-copy"><span class="item-title" style="display:block">${h(e.title)}</span><span class="item-sub" style="display:block">${h(first(e.payer))} paid · ${h(day(e.date))}${e.isOverride ? ' · One-time change' : ''}</span></span><span class="row-money"><span class="money" style="display:block">${money(e.amount)}</span>${badge(st, st === 'pending' && e.approvals[state.currentUserId] === 'pending' ? 'Your approval needed' : undefined)}</span></button>`;
+  const mine = st === 'pending' && e.approvals[state.currentUserId] === 'pending';
+  return `<button class="list-row" data-action="expense" data-id="${h(e.id)}">
+    ${categoryIcon(e.category)}
+    <span class="row-copy"><strong>${h(e.title)}</strong><small>${h(first(e.payer))} paid · ${h(day(e.date))}${e.isOverride ? ' · One-time change' : ''}</small></span>
+    <span class="row-end"><span class="money">${money(e.amount)}</span>${badge(st, mine ? 'Needs your approval' : undefined)}</span>
+  </button>`;
 }
 function renderDashboard() {
   const t = totals(),
-    pending = pendingForMe(),
-    b = balances().sort((a, b) => b.net - a.net),
+    net = t.owed - t.owe,
+    pending = pendingForMe().length,
+    roommates = balances().sort((a, b) => b.net - a.net),
     recent = groupExpenses()
       .filter((e) => e.date <= state.today)
       .sort((a, b) => b.date.localeCompare(a.date))
@@ -470,7 +511,65 @@ function renderDashboard() {
       .filter((x) => x.e)
       .sort((a, b) => a.e.date.localeCompare(b.e.date))
       .slice(0, 3);
-  return `${pageHead('Home, in balance.', `Welcome back, ${first(me().id)}. Here’s where your household stands.`, `<button class="btn primary" data-action="new-expense">${icon('plus')}Add expense</button>`, house().name)}<div class="overview-label"><span class="eyebrow">Your overview</span><span class="small">Approved expenses only · USD</span></div><section class="stats-grid" aria-label="Your balance summary"><div class="stat primary-stat"><div class="stat-title">You’re owed ${icon('arrowDown')}</div><div class="stat-value money">${money(t.owed)}</div><div class="stat-sub">${icon('users')}${b.filter((x) => x.net > 0).length ? `From ${b.filter((x) => x.net > 0).length} ${b.filter((x) => x.net > 0).length === 1 ? 'roommate' : 'roommates'}, after offsets` : 'No outstanding amounts to collect'}</div></div><div class="stat"><div class="stat-title">You owe ${icon('arrowUp')}</div><div class="stat-value money">${money(t.owe)}</div><div class="stat-sub">${icon('checkCircle')}${t.owe ? 'One clear total per roommate' : 'You’re all settled up'}</div></div><button class="stat pending-stat" data-action="review-pending"><div class="stat-title">Waiting on you ${icon('clock')}</div><div class="stat-value">${pending.length.toString().padStart(2, '0')}</div><div class="stat-sub">${pending.length ? 'Review your share before it counts' : 'All your shares are approved'} ${icon('arrow')}</div></button></section><section class="dashboard-grid"><div class="panel"><div class="panel-head"><div><h2>Recent expenses</h2><p class="small muted">The little things that make a shared home.</p></div><button class="text-btn" data-route="expenses">View all ${icon('arrow')}</button></div>${recent.length ? `<div class="expense-list">${recent.map(expenseRow).join('')}</div><div class="panel-foot"><span>Approved household spending this month</span><strong class="money" style="color:#60744f">${money(currentMonthTotal())}</strong></div>` : empty('A fresh start.', 'Add your first shared expense. Your roommates will be able to review their shares.', `<button class="btn primary small" data-action="new-expense">${icon('plus')}Add an expense</button>`)}</div><div class="dashboard-right"><div class="panel"><div class="panel-head"><div><h2>Between you & them</h2><p class="small muted">Both directions, neatly offset.</p></div>${icon('users')}</div>${b.length ? `<div class="balance-list">${b.map((x) => `<div class="balance-row">${avatar(x.id)}<div style="flex:1;min-width:0"><strong>${h(first(x.id))}</strong><div class="small muted">${x.net > 0 ? 'owes you' : x.net < 0 ? 'you owe' : 'all settled up'}</div></div><div style="text-align:right"><div class="money ${x.net > 0 ? 'positive' : x.net < 0 ? 'negative' : 'muted'}">${money(Math.abs(x.net))}</div>${x.net ? `<button class="text-btn" data-action="settle" data-id="${h(x.id)}">Record payment</button>` : '<span class="small muted">✓ Balanced</span>'}</div></div>`).join('')}</div>` : empty('Make room for your people.', 'Invite a roommate to start sharing.', `<button class="btn small" data-action="invite">Invite a roommate</button>`)}<div class="balance-note">${icon('info')}Pending and scheduled bills stay out of your balance. Payments are recorded, not transferred.</div></div><div class="callout"><h3>A different bill. The same routine.</h3><p>Electricity a little higher this month? Change just this bill. Next month stays the same.</p><button class="text-btn" data-route="recurring">Manage recurring bills ${icon('arrow')}</button></div></div></section>${upcoming.length ? `<section class="bottom-section"><div class="section-heading"><h2>Coming up, on repeat</h2><button class="text-btn" data-route="recurring">All recurring bills ${icon('arrow')}</button></div><div class="upcoming-grid">${upcoming.map(({ r, e }) => `<button class="upcoming-card" data-action="schedule" data-id="${h(r.id)}"><div class="flex">${categoryIcon(r.category)}<span class="item-title">${h(r.title)}</span></div><div class="between"><span class="money">${money(e.amount)}</span><span class="date-tag">${h(day(e.date).toUpperCase())}</span></div></button>`).join('')}</div></section>` : ''}`;
+  const standing =
+    net > 0
+      ? 'owed to you overall'
+      : net < 0
+        ? 'you owe overall'
+        : t.owe
+          ? 'what you owe and are owed cancel out'
+          : 'settled up with everyone';
+  return `${pageHead('Overview', 'Only bills everyone has approved count here', `<button class="btn primary" data-action="new-expense">${icon('plus')}Add expense</button>`)}
+    <section class="panel standing" aria-label="Your balance">
+      <div class="standing-main"><span>Your balance</span><strong class="money">${money(Math.abs(net))}</strong><span>${standing}</span></div>
+      <dl class="standing-parts">
+        <div><dt>You’re owed</dt><dd class="money">${money(t.owed)}</dd></div>
+        <div><dt>You owe</dt><dd class="money">${money(t.owe)}</dd></div>
+        <div><dt>Waiting on you</dt><dd>${pending ? `<button class="text-btn" data-action="review-pending">${plural(pending, 'bill')}${icon('arrow')}</button>` : 'Nothing'}</dd></div>
+      </dl>
+    </section>
+    <div class="dashboard-grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Recent expenses</h2><button class="text-btn" data-route="expenses">View all</button></div>
+        ${
+          recent.length
+            ? `<div>${recent.map(expenseRow).join('')}</div><div class="panel-foot"><span>Approved this month</span><strong class="money">${money(currentMonthTotal())}</strong></div>`
+            : empty('No expenses yet', 'Add a shared bill and your roommates can approve their shares.', `<button class="btn small" data-action="new-expense">${icon('plus')}Add expense</button>`)
+        }
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>Roommates</h2></div>
+        ${
+          roommates.length
+            ? `<div>${roommates
+                .map(
+                  (x) => `<div class="list-row">
+                    ${avatar(x.id)}
+                    <span class="row-copy"><strong>${h(first(x.id))}</strong><small>${x.net > 0 ? 'owes you' : x.net < 0 ? 'you owe' : 'settled up'}</small></span>
+                    <span class="row-end"><span class="money ${x.net ? '' : 'muted'}">${money(Math.abs(x.net))}</span>${x.net ? `<button class="text-btn" data-action="settle" data-id="${h(x.id)}" aria-label="Record payment with ${h(first(x.id))}">Record payment</button>` : ''}</span>
+                  </div>`,
+                )
+                .join('')}</div>`
+            : empty('No roommates yet', 'Share your invite code to start splitting bills.', '<button class="btn small" data-action="invite">Invite roommate</button>')
+        }
+      </section>
+    </div>
+    ${
+      upcoming.length
+        ? `<section class="panel">
+            <div class="panel-head"><h2>Upcoming bills</h2><button class="text-btn" data-route="recurring">Recurring bills</button></div>
+            <div>${upcoming
+              .map(
+                ({ r, e }) => `<button class="list-row" data-action="schedule" data-id="${h(r.id)}">
+                  ${categoryIcon(r.category)}
+                  <span class="row-copy"><strong>${h(r.title)}</strong><small>${h(day(e.date, { weekday: 'short', month: 'short', day: 'numeric' }))}</small></span>
+                  <span class="row-end"><span class="money">${money(e.amount)}</span></span>
+                </button>`,
+              )
+              .join('')}</div>
+          </section>`
+        : ''
+    }`;
 }
 function expenseTableRows() {
   let exps = groupExpenses();
@@ -497,77 +596,112 @@ function expenseTableRows() {
         : b.date.localeCompare(a.date)),
   );
   if (!exps.length)
-    return empty(
-      view.search ? 'Nothing matches that search.' : 'No expenses here yet.',
-      view.search
-        ? 'Try a different title, payer, or category.'
-        : 'Expenses will appear here when your household adds them.',
-      view.search
-        ? '<button class="btn small" data-action="clear-search">Clear search</button>'
-        : '<button class="btn small primary" data-action="new-expense">Add an expense</button>',
-    );
-  return `<div class="data-head" aria-hidden="true"><span>Expense</span><span>Paid by</span><span class="your-share">Your share</span><span>Status</span><span style="text-align:right">Total</span><span></span></div>${exps.map((e) => `<button class="data-row" data-action="expense" data-id="${h(e.id)}"><span class="expense-title"><span class="flex">${categoryIcon(e.category)}<span style="min-width:0"><span class="item-title" style="display:block">${h(e.title)}</span><span class="item-sub" style="display:block">${h(day(e.date))} · ${h(e.category)}${e.isOverride ? ' · One-time' : ''}</span></span></span></span><span class="paid-person flex">${avatar(e.payer, 'tiny')}<span>${h(first(e.payer))}</span></span><span class="money your-share">${money(shares(e)[state.currentUserId] || 0)}</span><span class="expense-status">${badge(status(e))}</span><span class="money total-amount" style="text-align:right">${money(e.amount)}</span>${icon('chevron', 'chevron')}</button>`).join('')}`;
+    return view.search
+      ? empty(
+          'No matching expenses',
+          'Try a different title, payer, or category.',
+          '<button class="btn small" data-action="clear-search">Clear search</button>',
+        )
+      : empty(
+          'No expenses here',
+          'Expenses appear here when your household adds them.',
+          '<button class="btn small" data-action="new-expense">Add expense</button>',
+        );
+  return `<div class="data-head" aria-hidden="true"><span>Expense</span><span class="paid-by">Paid by</span><span>Status</span><span class="your-share">Your share</span><span class="total">Total</span></div>${exps
+    .map(
+      (e) => `<button class="data-row" data-action="expense" data-id="${h(e.id)}">
+        <span class="data-title">${categoryIcon(e.category)}<span class="row-copy"><strong>${h(e.title)}</strong><small>${h(day(e.date))} · ${h(e.category)}${e.isOverride ? ' · One-time change' : ''}</small></span></span>
+        <span class="paid-by">${h(first(e.payer))}</span>
+        ${badge(status(e))}
+        <span class="money your-share">${money(shares(e)[state.currentUserId] || 0)}</span>
+        <span class="money total">${money(e.amount)}</span>
+      </button>`,
+    )
+    .join('')}`;
 }
 function renderExpenses() {
   const exps = groupExpenses();
-  return `${pageHead('Expenses', 'A shared record. No mental math required.', `<button class="btn primary" data-action="new-expense">${icon('plus')}Add expense</button>`)}<div class="summary-strip"><div class="summary-item"><p>APPROVED THIS MONTH</p><strong class="money">${money(currentMonthTotal())}</strong></div><div class="summary-item"><p>AWAITING APPROVAL</p><strong>${exps.filter((e) => ['pending', 'changes'].includes(status(e))).length} <span class="small muted">bills</span></strong></div><div class="summary-item"><p>SCHEDULED AHEAD</p><strong>${exps.filter((e) => status(e) === 'scheduled').length} <span class="small muted">bills</span></strong></div></div><div class="toolbar"><div class="tabs" aria-label="Filter expenses">${[
-    ['all', 'All expenses'],
-    ['pending', 'Needs approval'],
-    ['approved', 'Approved'],
-    ['scheduled', 'Scheduled'],
-  ]
-    .map(
-      ([id, text]) =>
-        `<button class="tab ${view.filter === id ? 'active' : ''}" data-action="expense-filter" data-id="${id}" aria-pressed="${view.filter === id}">${text}</button>`,
-    )
-    .join(
-      '',
-    )}</div><label class="search-box">${icon('search')}<span class="sr-only">Search expenses</span><input id="expense-search" type="search" placeholder="Search expenses…" value="${h(view.search)}" autocomplete="off"></label></div><div class="panel" id="expense-table">${expenseTableRows()}</div><p class="form-hint" style="margin-top:16px">Only fully approved bills dated on or before ${h(day(state.today))} count toward balances. Your share shows this bill’s allocation before offsets from other bills.</p>`;
+  const count = (...wanted) =>
+    plural(exps.filter((e) => wanted.includes(status(e))).length, 'bill');
+  return `${pageHead('Expenses', 'Every shared bill in this household', `<button class="btn primary" data-action="new-expense">${icon('plus')}Add expense</button>`)}
+    <dl class="summary-strip">
+      <div><dt>Approved this month</dt><dd class="money">${money(currentMonthTotal())}</dd></div>
+      <div><dt>Awaiting approval</dt><dd>${count('pending', 'changes')}</dd></div>
+      <div><dt>Scheduled</dt><dd>${count('scheduled')}</dd></div>
+    </dl>
+    <div class="toolbar">
+      ${tabs('Filter expenses', 'expense-filter', view.filter, [
+        ['all', 'All'],
+        ['pending', 'Needs approval'],
+        ['approved', 'Approved'],
+        ['scheduled', 'Scheduled'],
+      ])}
+      <label class="search-box">${icon('search')}<span class="sr-only">Search expenses</span><input id="expense-search" type="search" placeholder="Search" value="${h(view.search)}" autocomplete="off"></label>
+    </div>
+    <div class="panel" id="expense-table">${expenseTableRows()}</div>
+    <p class="hint">Bills count toward balances once everyone included has approved them and the bill date has arrived. Your share is for that bill alone, before other bills offset it.</p>`;
 }
 function renderRecurring() {
   const list = groupRecurring();
-  return `${pageHead('Recurring bills', 'Set the rhythm once. Adjust the exceptions.', `<button class="btn primary" data-action="new-recurring">${icon('plus')}New recurring bill</button>`)}<div class="alert">${icon('repeat')}<div><strong>One different month shouldn’t rewrite the whole year.</strong><br>Each bill is separate from its schedule. Edit one occurrence to keep future bills exactly as they are.</div></div>${
-    list.length
-      ? `<div class="recurring-grid">${list
-          .map((r) => {
-            const instances = groupExpenses()
-              .filter((e) => e.recurringId === r.id)
-              .sort((a, b) => a.date.localeCompare(b.date));
-            const next = instances.findIndex(
-              (expense) => expense.date > state.today,
-            );
-            const start = next < 0 ? Math.max(0, instances.length - 3) : Math.max(0, next - 1);
-            const latest = instances.slice(start, start + 3);
-            return `<article class="recurring-card"><div class="between"><div class="flex">${categoryIcon(r.category)}<div><h3>${h(r.title)}</h3><span class="small muted">${h(first(r.payer))} pays · ${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'}</span></div></div>${icon('repeat')}</div><div class="rc-amount money">${money(r.amount)} <span>/ ${r.frequency === 'monthly' ? 'month' : 'week'}</span></div><p class="small muted">${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}` : 'Default for this schedule'}</p><div class="timeline">${latest
-              .map(
-                (e) =>
-                  `<div class="timeline-row"><span>${h(r.frequency === 'monthly' ? month(e.date) : day(e.date))} ${e.isOverride ? '<span class="badge override">One-time</span>' : ''}</span><span class="money">${money(e.amount)}</span></div>`,
-              )
-              .join(
-                '',
-              )}</div><button class="btn small" data-action="schedule" data-id="${h(r.id)}">Manage schedule ${icon('arrow')}</button></article>`;
-          })
-          .join('')}</div>`
-      : `<div class="panel" style="margin-top:22px">${empty('One setup. Less repeating yourself.', 'Create a recurring bill for utilities, internet, or household supplies.', `<button class="btn primary" data-action="new-recurring">${icon('plus')}Set up a recurring bill</button>`)}</div>`
-  }<div class="recurring-note">${icon('info')}Upcoming bills appear as the schedule advances. Each bill follows the usual approval process.</div>`;
+  const add = `<button class="btn primary" data-action="new-recurring">${icon('plus')}New recurring bill</button>`;
+  return `${pageHead('Recurring bills', 'Change one bill without touching the rest of the schedule', add)}
+    ${
+      list.length
+        ? `<div class="recurring-grid">${list.map(recurringCard).join('')}</div>`
+        : `<div class="panel">${empty('No recurring bills yet', 'Set up rent, utilities, or internet once and each bill appears on its date.', '<button class="btn small" data-action="new-recurring">Set up a recurring bill</button>')}</div>`
+    }
+    <p class="hint">The next three bills on each schedule are shown. Each one needs the usual approvals on its bill date.</p>`;
+}
+function recurringCard(r) {
+  const instances = groupExpenses()
+    .filter((e) => e.recurringId === r.id)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const next = instances.findIndex((expense) => expense.date > state.today);
+  const start =
+    next < 0 ? Math.max(0, instances.length - 3) : Math.max(0, next - 1);
+  return `<article class="panel recurring-card">
+    <div class="card-title">${categoryIcon(r.category)}<div class="row-copy"><h2>${h(r.title)}</h2><small>${h(first(r.payer))} pays · ${includedLabel(r)}</small></div></div>
+    <p class="figure money">${money(r.amount)} <small>${r.endDate ? `stopped ${h(day(r.endDate))}` : r.frequency === 'monthly' ? 'a month' : 'a week'}</small></p>
+    <div class="timeline">${instances
+      .slice(start, start + 3)
+      .map(
+        (e) =>
+          `<div class="timeline-row"><span>${h(day(e.date))}${e.isOverride ? ' · One-time change' : ''}</span><span class="money">${money(e.amount)}</span></div>`,
+      )
+      .join('')}</div>
+    <button class="btn small" data-action="schedule" data-id="${h(r.id)}" aria-label="Manage ${h(r.title)}">Manage schedule</button>
+  </article>`;
+}
+function includedLabel(r) {
+  const included = memberIds().filter((id) => r.weights[id] > 0).length;
+  return r.endDate
+    ? 'Stopped'
+    : included === memberIds().length
+      ? 'Everyone shares'
+      : `${included} of ${memberIds().length} share`;
 }
 function renderPayments() {
   const { roommate, from, to, status } = view.paymentFilters;
-  return `${pageHead('Payment history', 'Review payments recorded outside Split Happens.')}
+  // Keep people who left in the filter when they appear in the history.
+  const people = new Set([
+    ...memberIds(),
+    ...state.settlements.flatMap((payment) => [payment.from, payment.to]),
+  ]);
+  return `${pageHead('Payments', 'Payments made outside Split Happens and recorded here')}
     <div class="panel payment-filters" role="group" aria-label="Filter payments">
       <div class="field">
         <label for="payment-roommate">Roommate</label>
         <select id="payment-roommate" data-payment-filter="roommate">
           <option value="">Everyone</option>
-          ${memberIds().map((id) => `<option value="${h(id)}" ${id === roommate ? 'selected' : ''}>${h(user(id).name)}${id === state.currentUserId ? ' (you)' : ''}</option>`).join('')}
+          ${[...people].map((id) => `<option value="${h(id)}" ${id === roommate ? 'selected' : ''}>${h(user(id).name)}${id === state.currentUserId ? ' (you)' : memberIds().includes(id) ? '' : ' (left)'}</option>`).join('')}
         </select>
       </div>
       <div class="field">
-        <label for="payment-from">From date</label>
+        <label for="payment-from">From</label>
         <input id="payment-from" type="date" value="${h(from)}" data-payment-filter="from">
       </div>
       <div class="field">
-        <label for="payment-to">To date</label>
+        <label for="payment-to">To</label>
         <input id="payment-to" type="date" value="${h(to)}" data-payment-filter="to">
       </div>
       <div class="field">
@@ -578,15 +712,15 @@ function renderPayments() {
           <option value="undone" ${status === 'undone' ? 'selected' : ''}>Undone</option>
         </select>
       </div>
-      <button class="btn small" id="clear-payment-filters" data-action="clear-payment-filters">Clear filters</button>
+      <button class="btn" id="clear-payment-filters" data-action="clear-payment-filters">Clear filters</button>
     </div>
     <div class="panel" id="payment-list">${paymentRows()}</div>
-    <p class="form-hint">Only the person who recorded a payment can undo it. Undoing changes the household balance. It does not refund or transfer money.</p>`;
+    <p class="hint">Only the person who recorded a payment can undo it. Undoing changes the household balance. It does not refund or transfer money.</p>`;
 }
 function paymentRows() {
   const { roommate, from, to, status } = view.paymentFilters;
   if (from && to && from > to)
-    return empty('Check the date range.', 'The end date must be on or after the start date.');
+    return empty('Check the date range', 'The end date must be on or after the start date.');
   const payments = state.settlements
     .filter((payment) =>
       (!roommate || payment.from === roommate || payment.to === roommate) &&
@@ -598,32 +732,32 @@ function paymentRows() {
 
   if (!state.settlements.length) {
     return empty(
-      'No payments recorded yet.',
-      'Use “Record payment” on Overview after paying a roommate outside the app.',
-      '<button class="btn small" data-route="dashboard">Go to overview</button>',
+      'No payments recorded yet',
+      'After paying a roommate outside the app, choose “Record payment” on Overview.',
+      '<button class="btn small" data-route="dashboard">Go to Overview</button>',
     );
   }
   if (!payments.length)
-    return empty('No matching payments.', 'Try changing or clearing the filters.');
+    return empty('No matching payments', 'Try changing or clearing the filters.');
 
-  return payments.map((payment) => {
-    const status = payment.reversedAt
-      ? '<span class="badge neutral">Undone</span>'
-      : payment.recordedBy === state.currentUserId
-        ? `<button class="btn small" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>`
-        : '<span class="badge approved">Recorded</span>';
-    return `<article class="payment-row">
-      <div>
-        <h3>${h(first(payment.from))} paid ${h(first(payment.to))} · ${money(payment.amount)}</h3>
-        <p class="small muted">${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(user(payment.recordedBy).name)}</p>
-        ${payment.reversedAt ? `
-          <p class="small">Undone by ${h(user(payment.reversedBy).name)} · ${h(stamp(payment.reversedAt))} CT</p>
-          <p class="payment-reason">${h(payment.reversalReason)}</p>
-        ` : ''}
+  return `<div>${payments.map((payment) => `<article class="list-row payment-row">
+      <div class="row-copy">
+        <h3>${h(first(payment.from))} paid ${h(first(payment.to))}</h3>
+        <small>${h(fullDate(payment.date))} · ${h(payment.method)} · Recorded by ${h(first(payment.recordedBy))}</small>
+        ${payment.reversedAt ? `<small>Undone by ${h(first(payment.reversedBy))} on ${h(stamp(payment.reversedAt))} CT</small><p class="prose">${h(payment.reversalReason)}</p>` : ''}
       </div>
-      <div>${status}</div>
-    </article>`;
-  }).join('');
+      <div class="row-end">
+        <span class="money ${payment.reversedAt ? 'undone' : ''}">${money(payment.amount)}</span>
+        ${payment.reversedAt ? badge('neutral', 'Undone') : canUndo(payment) ? `<button class="text-btn" data-action="undo-payment" data-id="${h(payment.id)}">Undo payment</button>` : badge('approved', 'Recorded')}
+      </div>
+    </article>`).join('')}</div>`;
+}
+function canUndo(payment) {
+  return (
+    !payment.reversedAt &&
+    payment.recordedBy === state.currentUserId &&
+    [payment.from, payment.to].every((id) => memberIds().includes(id))
+  );
 }
 function paymentBalanceLabel(from, to, net) {
   if (!net) return 'All settled up';
@@ -633,12 +767,24 @@ function paymentBalanceLabel(from, to, net) {
 }
 function openUndoPayment(id) {
   const payment = state.settlements.find((item) => item.id === id);
-  if (!payment || payment.reversedAt || payment.recordedBy !== state.currentUserId) return;
+  if (!payment || !canUndo(payment)) return;
   const net = pairNet(payment.from, payment.to);
   openDialog(
     'Undo this payment record?',
-    `${first(payment.from)} paid ${first(payment.to)} · ${money(payment.amount)}`,
-    `<form id="undo-payment-form"><div id="undo-payment-form-error" class="error-box" role="alert" hidden></div><div class="alert warn">${icon('wallet')}This removes the payment’s effect on your household balance. No money is refunded or transferred. The original record stays in payment history.</div><section class="form-section"><p><strong>Current balance:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net))}</p><p><strong>After undo:</strong> ${h(paymentBalanceLabel(payment.from, payment.to, net - payment.amount))}</p></section><div class="field form-section"><label for="undo-payment-reason">Why are you undoing this payment?</label><textarea id="undo-payment-reason" maxlength="500" required placeholder="e.g. I entered $100 instead of $10."></textarea><small>Your reason is visible to the household. After undoing, you can record the correct payment from Overview.</small></div></form>`,
+    `${first(payment.from)} paid ${first(payment.to)} ${money(payment.amount)}`,
+    `<form id="undo-payment-form">
+      <div id="undo-payment-form-error" class="error-box" role="alert" hidden></div>
+      <dl class="facts">
+        <dt>Balance now</dt><dd>${h(paymentBalanceLabel(payment.from, payment.to, net))}</dd>
+        <dt>After undo</dt><dd>${h(paymentBalanceLabel(payment.from, payment.to, net - payment.amount))}</dd>
+      </dl>
+      <div class="field">
+        <label for="undo-payment-reason">Why are you undoing this payment?</label>
+        <textarea id="undo-payment-reason" maxlength="500" required placeholder="I entered $100 instead of $10"></textarea>
+        <small>Your household can see this reason</small>
+      </div>
+      ${note('wallet', 'No money is refunded or transferred. The original record stays in payment history, and you can record the correct payment from Overview.')}
+    </form>`,
     '<button class="btn" data-action="close">Keep payment</button><button class="btn danger" type="submit" form="undo-payment-form">Undo payment</button>',
     'compact',
   );
@@ -664,28 +810,159 @@ function renderActivity() {
   if (view.activityFilter === 'updates')
     events = events.filter((e) => e.type !== 'comment');
   events.sort((a, b) => b.at.localeCompare(a.at));
-  return `${pageHead('On the same page.', 'New expenses, changes, and confirmations — all in one place.')}<section style="margin-bottom:25px"><div class="section-heading"><h2>Needs your attention <span class="badge pending" style="margin-left:5px">${pending.length}</span></h2><span class="small muted">Review only your own share</span></div><div class="panel">${pending.length ? pending.map((e) => `<div class="review-card"><div class="flex">${categoryIcon(e.category)}<div><div class="item-title">${h(e.title)}</div><div class="item-sub">${h(first(e.payer))} paid ${money(e.amount)} · Your share: <strong class="money">${money(shares(e)[state.currentUserId])}</strong></div>${e.approvals[state.currentUserId] === 'changes' ? '<div class="small negative" style="margin-top:5px">You requested a change</div>' : ''}</div></div><button class="btn primary small" data-action="expense" data-id="${h(e.id)}">Review bill ${icon('arrow')}</button></div>`).join('') : `<div class="flex" style="padding:20px 23px;color:#71865c">${icon('checkCircle')}<span style="font-size:12px">You’re all caught up. Nothing needs your approval.</span></div>`}</div></section><div class="toolbar"><h2>Household activity</h2><div class="tabs">${[
-    ['all', 'Everything'],
-    ['updates', 'Updates'],
-    ['comments', 'Comments'],
-  ]
-    .map(
-      ([id, label]) =>
-        `<button class="tab ${view.activityFilter === id ? 'active' : ''}" data-action="activity-filter" data-id="${id}" aria-pressed="${view.activityFilter === id}">${label}</button>`,
-    )
-    .join(
-      '',
-    )}</div></div><div class="panel">${events.length ? `<div class="feed-list">${events.map((e) => `<article class="feed-row"><span class="feed-icon">${icon({ expense: 'receipt', approval: 'check', recurring: 'repeat', comment: 'comment', settlement: 'wallet', household: 'users' }[e.type] || 'activity')}</span><div style="min-width:0;flex:1"><div class="feed-text"><strong style="font-weight:600">${h(e.title)}</strong><div class="muted">${h(e.text)}</div></div><div class="feed-time">${h(stamp(e.at))} CT ${e.expenseId && getExpense(e.expenseId) ? ` · <button class="text-btn" style="font-size:10px" data-action="expense" data-id="${h(e.expenseId)}">View expense</button>` : ''}</div></div></article>`).join('')}</div>` : empty('Nothing here just yet.', 'New expenses, comments, and confirmations will appear here.')}</div>`;
+  return `${pageHead('Activity', 'Bills waiting on you, then everything the household has done')}
+    <section class="panel">
+      <div class="panel-head"><h2>Needs your approval</h2><span class="muted">${pending.length || ''}</span></div>
+      ${
+        pending.length
+          ? `<div>${pending
+              .map(
+                (e) => `<div class="list-row">
+                  ${categoryIcon(e.category)}
+                  <span class="row-copy"><strong>${h(e.title)}</strong><small>${h(first(e.payer))} paid ${money(e.amount)} · Your share is ${money(shares(e)[state.currentUserId])}</small>${e.approvals[state.currentUserId] === 'changes' ? badge('changes', 'You requested a change') : ''}</span>
+                  <button class="btn small" data-action="expense" data-id="${h(e.id)}" aria-label="Review ${h(e.title)}">Review</button>
+                </div>`,
+              )
+              .join('')}</div>`
+          : '<p class="panel-text">You’ve approved every bill that includes you.</p>'
+      }
+    </section>
+    <div class="toolbar"><h2>Household activity</h2>${tabs('Filter activity', 'activity-filter', view.activityFilter, [
+      ['all', 'All'],
+      ['updates', 'Updates'],
+      ['comments', 'Comments'],
+    ])}</div>
+    <div class="panel">${
+      events.length
+        ? `<div>${events
+            .map(
+              (e) => `<article class="list-row feed-row">
+                <span class="category-icon">${icon({ expense: 'receipt', approval: 'check', recurring: 'repeat', comment: 'comment', settlement: 'wallet', household: 'users' }[e.type] || 'activity')}</span>
+                <div class="row-copy"><h3>${h(e.title)}</h3><p class="prose">${h(e.text)}</p><small>${h(stamp(e.at))} CT</small></div>
+                ${e.expenseId && getExpense(e.expenseId) ? `<button class="text-btn" data-action="expense" data-id="${h(e.expenseId)}">View bill</button>` : ''}
+              </article>`,
+            )
+            .join('')}</div>`
+        : empty('Nothing here yet', 'Bills, comments, and approvals appear here.')
+    }</div>`;
 }
 function renderHousehold() {
-  return `${pageHead('Your household. Your people.', 'A little transparency makes a shared home feel better.', `<button class="btn primary" data-action="invite">${icon('users')}Invite roommate</button>`)}<div class="household-grid"><div><div class="panel"><div class="panel-head"><div><h2>${h(house().name)}</h2><p class="small muted">${memberIds().length} ${memberIds().length === 1 ? 'member' : 'members'} · Everyone can add and review expenses</p></div><div class="house-icon">${icon('home')}</div></div>${memberIds()
+  return `${pageHead(house().name, plural(memberIds().length, 'roommate') + ' · Anyone here can add and review bills', '<button class="btn" data-action="rename-house">Rename</button>')}
+    <div class="household-grid">
+      <section class="panel">
+        <div class="panel-head"><h2>Roommates</h2></div>
+        <div>${memberIds()
+          .map(
+            (id) =>
+              `<div class="list-row">${avatar(id)}<span class="row-copy"><strong>${h(user(id).name)}${id === state.currentUserId ? ' <span class="muted">(you)</span>' : ''}</strong><small>${h(user(id).email)}</small></span>${house().createdBy === id ? '<span class="muted">Creator</span>' : ''}</div>`,
+          )
+          .join('')}</div>
+        <div class="settings-row"><div><h3>Other households</h3><p>Switch, create another, or join with a code</p></div><button class="btn small" data-action="houses">Households</button></div>
+        <div class="settings-row"><div><h3>Leave this household</h3><p>Past bills and payments stay in its history</p></div><button class="btn small danger" data-action="leave-house">Leave</button></div>
+      </section>
+      <div class="stack">
+        <section class="panel invite-card">
+          <h2>Invite code</h2>
+          <p>A roommate enters this after choosing “Join with a code”.</p>
+          <div class="invite-code">${h(house().code)}</div>
+          <div class="button-row"><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy code</button>${rotateInviteButton()}</div>
+        </section>
+        <section class="panel house-details">
+          <h2>How bills work here</h2>
+          <dl class="facts">
+            <dt>Currency</dt><dd>USD</dd>
+            <dt>Default split</dt><dd>Equal, editable per bill</dd>
+            <dt>Approval</dt><dd>Each person approves their own share</dd>
+            <dt>Balances</dt><dd>Approved bills only</dd>
+            <dt>Payments</dt><dd>Recorded here, made elsewhere</dd>
+          </dl>
+        </section>
+      </div>
+    </div>`;
+}
+function payerField(label, payer) {
+  return `<div class="field"><label for="split-payer">${label}</label><select id="split-payer">${memberIds()
     .map(
       (id) =>
-        `<div class="member-row">${avatar(id, 'large')}<div style="flex:1;min-width:0"><strong>${h(user(id).name)} ${id === state.currentUserId ? '<span class="badge neutral" style="margin-left:4px">You</span>' : ''}</strong><div class="muted">${h(user(id).email)}</div></div><span class="badge neutral">${house().createdBy === id ? 'Creator' : 'Member'}</span></div>`,
+        `<option value="${h(id)}" ${id === payer ? 'selected' : ''}>${h(user(id).name)}${id === state.currentUserId ? ' (you)' : ''}</option>`,
     )
-    .join(
-      '',
-    )}<div class="settings-row"><div><h3 style="font-size:12px">A new living situation?</h3><p>Create another household or join with a code.</p></div><button class="btn small" data-action="houses">Households ${icon('arrow')}</button></div></div></div><div><div class="panel invite-card"><div class="eyebrow" style="margin-bottom:10px">A seat at the table</div><h2>Bring your roommates in.</h2><p class="small muted" style="margin-top:9px;line-height:1.8">Share your household’s invite code. They can enter it when joining a household.</p><div class="invite-code">${h(house().code)}</div><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy invite code</button>${rotateInviteButton()}</div><div class="panel house-details"><h3>House rules, made clear.</h3><dl><dt>Currency</dt><dd>USD ($)</dd><dt>Default split</dt><dd>Equal, editable per bill</dd><dt>Approval</dt><dd>Each person’s own share</dd><dt>Balance includes</dt><dd>Approved bills only</dd><dt>Payments</dt><dd>Record-only</dd></dl></div></div></div>`;
+    .join('')}</select></div>`;
+}
+function amountField(id, label, cents, hint = '') {
+  return `<div class="field"><label for="${id}">${label}</label><div class="currency-input"><span>$</span><input id="${id}" type="text" inputmode="decimal" placeholder="0.00" value="${cents ? (cents / 100).toFixed(2) : ''}" required autocomplete="off"></div>${hint ? `<small>${hint}</small>` : ''}</div>`;
+}
+function splitEditor(weights) {
+  return `<section class="form-section">
+    <div class="form-section-head"><h3>Who’s sharing?</h3><button type="button" class="text-btn" id="equal-split">Split equally</button></div>
+    <div class="split-bar" id="split-bar" aria-hidden="true"></div>
+    <div class="split-head" aria-hidden="true"><span>Roommate</span><span>Weight</span><span>Share</span></div>
+    ${memberIds()
+      .map(
+        (id) => `<div class="split-row" data-split-id="${h(id)}">
+          <label for="weight-${h(id)}"><span class="share-key ${shareTone(id)}"></span><span>${nameLabel(id)}</span></label>
+          <input id="weight-${h(id)}" class="weight-input" data-member="${h(id)}" type="number" min="0" max="1000" step="any" inputmode="decimal" value="${weights[id] || 0}" aria-label="${h(user(id).name)}’s share weight">
+          <div class="split-result" id="share-${h(id)}"></div>
+        </div>`,
+      )
+      .join('')}
+    <div class="split-total"><span id="split-caption">Total</span><strong class="money" id="split-total"></strong></div>
+    <p class="hint">1 is a full share, 0.5 is half a share, and 0 leaves someone out. A spare cent goes to the largest fractional share.</p>
+  </section>`;
+}
+function readWeights() {
+  return Object.fromEntries(
+    $$('.weight-input').map((el) => [el.dataset.member, Number(el.value)]),
+  );
+}
+function weightProblem(weights) {
+  const values = Object.values(weights);
+  if (
+    values.some(
+      (v) =>
+        !Number.isFinite(v) ||
+        v < 0 ||
+        v > 1000 ||
+        Math.abs(v * 10000 - Math.round(v * 10000)) > 1e-6,
+    )
+  )
+    return 'Each weight must be between 0 and 1,000, with no more than four decimal places.';
+  if (values.every((v) => v === 0))
+    return 'Give at least one roommate a weight greater than 0.';
+  return '';
+}
+// Keeps the shares and split bar in step with the amount and weights being typed.
+function bindSplitEditor(amountInput, onUpdate = () => {}) {
+  function update() {
+    const amount = parseMoney(amountInput.value) || 0,
+      w = readWeights(),
+      valid = Object.values(w).every(
+        (v) => Number.isFinite(v) && v >= 0 && v <= 1000,
+      ),
+      split = valid ? allocate(amount, w) : {},
+      sum = Object.values(w).reduce((a, b) => a + b, 0);
+    for (const id of Object.keys(w)) {
+      document.getElementById('share-' + id).innerHTML =
+        `<strong class="money">${money(split[id] || 0)}</strong><small>${w[id] === 0 ? 'Not included' : sum > 0 && valid ? ((w[id] / sum) * 100).toFixed(1) + '%' : '—'}</small>`;
+      $(`[data-split-id="${id}"]`).classList.toggle('excluded', w[id] === 0);
+    }
+    // Before an amount is entered, show the proportions alone.
+    $('#split-bar').innerHTML = valid
+      ? splitBar(amount ? split : allocate(10000, w))
+      : '';
+    $('#split-total').textContent = money(
+      Object.values(split).reduce((a, b) => a + b, 0),
+    );
+    $('#split-caption').textContent =
+      sum > 0 ? 'Total' : 'Include at least one roommate';
+    onUpdate(amount);
+  }
+  amountInput.addEventListener('input', update);
+  $$('.weight-input').forEach((el) => el.addEventListener('input', update));
+  $('#equal-split').addEventListener('click', () => {
+    $$('.weight-input').forEach((el) => (el.value = '1'));
+    update();
+  });
+  update();
 }
 function openDialog(title, subtitle, body, actions = '', className = '') {
   const d = $('#dialog');
@@ -723,74 +1000,96 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
   const existing = id ? getExpense(id) : null;
   if (id && !existing) return;
   const r = existing?.recurringId ? getRecurring(existing.recurringId) : null;
-  const members = memberIds();
-  const weights = Object.fromEntries(
-    members.map((mid) => [mid, existing ? existing.weights[mid] || 0 : 1]),
-  );
+  const weights =
+    existing?.weights || Object.fromEntries(memberIds().map((mid) => [mid, 1]));
   const editing = !!existing;
-  const body = `<form id="expense-form" novalidate><div id="expense-form-error" class="error-box" role="alert" hidden></div>${r ? `<div class="scope-box"><strong>${icon('shield')}Only this occurrence · ${h(fullDate(existing.date))}</strong><p>Changes apply to the occurrence shown below.</p><div class="scope-preview"><div>This bill after your edit<strong id="scope-current" class="money">${money(existing.amount)}</strong></div><div>Next bill stays at<strong class="money">${money(nextOccurrenceAfter(r, existing.date)?.amount || r.amount)}</strong></div></div></div>` : ''}<div class="form-grid"><div class="field full"><label for="expense-title">What’s the expense?</label><input id="expense-title" name="title" maxlength="80" placeholder="e.g. Weekly groceries" value="${h(existing?.title || '')}" required autocomplete="off"></div><div class="field"><label for="expense-amount">Total amount (USD)</label><div class="currency-input"><span>$</span><input class="amount-input" id="expense-amount" name="amount" type="text" inputmode="decimal" placeholder="0.00" value="${existing ? (existing.amount / 100).toFixed(2) : ''}" required autocomplete="off"></div></div><div class="field"><label for="expense-date">${recurring ? 'First bill date' : 'Bill date'}</label><input id="expense-date" name="date" type="date" value="${h(existing?.date || state.today)}" ${r ? 'readonly' : ''} required>${r ? '<small>This occurrence keeps its scheduled date.</small>' : ''}</div><div class="field"><label for="expense-payer">Who paid?</label><select id="expense-payer" name="payer">${members.map((mid) => `<option value="${h(mid)}" ${mid === (existing?.payer || state.currentUserId) ? 'selected' : ''}>${h(user(mid).name)}${mid === state.currentUserId ? ' (you)' : ''}</option>`).join('')}</select></div><div class="field"><label for="expense-category">Category</label><select id="expense-category" name="category">${Object.keys(
-    CATEGORY,
-  )
-    .map(
-      (c) =>
-        `<option ${c === (existing?.category || 'Groceries') ? 'selected' : ''}>${c}</option>`,
-    )
-    .join(
-      '',
-    )}</select></div></div><section class="form-section"><div class="form-section-head"><div><h3>Who’s sharing?</h3><p class="small muted">Weights are relative shares, not percentages.</p></div><button type="button" class="text-btn" id="equal-split">Split equally</button></div><div class="split-grid-head"><span>Roommate</span><span>Weight</span><span>Amount</span></div>${members.map((mid) => `<div class="split-row ${weights[mid] === 0 ? 'excluded' : ''}" data-split-id="${h(mid)}"><label for="weight-${h(mid)}" class="split-person">${avatar(mid)}<span>${nameLabel(mid)}</span></label><input id="weight-${h(mid)}" class="weight-input" data-member="${h(mid)}" type="number" min="0" max="1000" step="any" inputmode="decimal" value="${weights[mid]}" aria-label="${h(user(mid).name)}’s share weight"><div class="split-result" id="share-${h(mid)}"><strong class="money">$0.00</strong><small>0%</small></div></div>`).join('')}<div class="split-total"><span id="split-caption">Total allocated</span><span class="money" id="split-total">$0.00</span></div><p class="form-hint">1 = a full share · 0.5 = half a share · 0 = not included. Every cent is allocated. A spare cent goes to the largest fractional share.</p></section>${!editing ? `<section class="form-section form-check-row"><label class="checkbox-line"><input id="make-recurring" type="checkbox" ${recurring ? 'checked' : ''}>Make this a recurring bill</label><p>Set it up once. Change any individual bill later.</p><div id="recur-fields" class="recur-fields" ${recurring ? '' : 'hidden'}><div class="field"><label for="expense-frequency">Repeat</label><select id="expense-frequency"><option value="monthly">Every month</option><option value="weekly">Every week</option></select><small>Upcoming bills appear automatically as the schedule advances.</small></div></div></section>` : ''}<section class="form-section"><div class="field"><label for="expense-notes">A little context <span class="muted">(optional)</span></label><textarea id="expense-notes" name="notes" maxlength="500" placeholder="Let your roommates know what’s included.">${h(existing?.notes || '')}</textarea></div></section><div class="alert info" style="margin-top:20px">${icon('users')}<div>${editing ? 'Updating the expense reopens approval for everyone else with a nonzero share.' : 'Your own share is confirmed when you add the bill. Everyone else confirms their own share.'} The bill counts toward balances only after all required approvals, and never before its bill date.</div></div></form>`;
+  // Two steps: what the bill is, then who shares it. One roommate has nothing to split.
+  const steps = memberIds().length > 1 ? 2 : 1;
+  let step = 1,
+    splitShownAt = 0;
+  const body = `<form id="expense-form" novalidate>
+    <div id="expense-form-error" class="error-box" role="alert" hidden></div>
+    <div id="expense-step-1">
+    ${
+      r
+        ? `<dl class="facts scope"><dt>${h(day(existing.date))}, after your edit</dt><dd id="scope-current" class="money">${money(existing.amount)}</dd><dt>Next bill stays at</dt><dd class="money">${money(nextOccurrenceAfter(r, existing.date)?.amount || r.amount)}</dd></dl>`
+        : ''
+    }
+    <div class="form-grid">
+      <div class="field full"><label for="expense-title">What’s the expense?</label><input id="expense-title" maxlength="80" placeholder="Weekly groceries" value="${h(existing?.title || '')}" required autocomplete="off"></div>
+      ${amountField('expense-amount', 'Total (USD)', existing?.amount)}
+      <div class="field"><label for="expense-date">${recurring ? 'First bill date' : 'Bill date'}</label><input id="expense-date" type="date" value="${h(existing?.date || state.today)}" ${r ? 'readonly' : ''} required>${r ? '<small>Bills on a schedule keep their date</small>' : ''}</div>
+      ${payerField('Who paid?', existing?.payer || state.currentUserId)}
+      <div class="field"><label for="expense-category">Category</label><select id="expense-category">${Object.keys(CATEGORY)
+        .map(
+          (c) =>
+            `<option ${c === (existing?.category || 'Groceries') ? 'selected' : ''}>${c}</option>`,
+        )
+        .join('')}</select></div>
+    </div>
+    ${
+      editing
+        ? ''
+        : `<section class="form-section">
+            <label class="checkbox-line"><input id="make-recurring" type="checkbox" ${recurring ? 'checked' : ''}>Make this a recurring bill</label>
+            <div id="recur-fields" class="field recur-fields" ${recurring ? '' : 'hidden'}><label for="expense-frequency">Repeat</label><select id="expense-frequency"><option value="monthly">Every month</option><option value="weekly">Every week</option></select><small>You can still change any single bill later</small></div>
+          </section>`
+    }
+    <details class="form-section" ${existing?.notes ? 'open' : ''}><summary>Notes (optional)</summary><div class="field"><textarea id="expense-notes" aria-label="Notes" maxlength="500" placeholder="What’s included">${h(existing?.notes || '')}</textarea></div></details>
+    </div>
+    <div id="expense-step-2" hidden>
+      <dl class="facts scope"><dt id="step-title"></dt><dd id="step-amount" class="money"></dd></dl>
+      ${splitEditor(weights)}
+      <p class="hint">${editing ? 'Changing the bill asks everyone else sharing it to approve again' : 'The bill counts once everyone approves their share and its date arrives'}</p>
+    </div>
+  </form>`;
   openDialog(
     editing
       ? r
         ? `Edit ${day(existing.date)} only`
         : 'Edit expense'
       : recurring
-        ? 'Set up a recurring bill'
-        : 'Add an expense',
-    editing
-      ? 'Make the change visible to everyone.'
-      : 'One shared expense. One clear split.',
+        ? 'New recurring bill'
+        : 'Add expense',
+    steps > 1 ? 'Step 1 of 2: Details' : 'Details',
     body,
-    `<span class="muted">${r ? 'One-time change' : ''}</span><button class="btn" data-action="close">Cancel</button><button class="btn primary" type="submit" form="expense-form">${icon('check')}${editing ? 'Save changes' : recurring ? 'Create recurring bill' : 'Add expense'}</button>`,
-    'wide',
+    `<button class="btn" id="step-cancel" data-action="close">Cancel</button><button class="btn" id="step-back" type="button" hidden>Back</button><button class="btn primary" id="step-submit" type="submit" form="expense-form"></button>`,
   );
-  function readWeights() {
-    return Object.fromEntries(
-      $$('.weight-input').map((el) => [el.dataset.member, Number(el.value)]),
-    );
-  }
-  function updatePreview() {
-    const amount = parseMoney($('#expense-amount').value) || 0,
-      w = readWeights(),
-      valid = Object.values(w).every(
-        (v) => Number.isFinite(v) && v >= 0 && v <= 1000,
-      ),
-      split = valid ? allocate(amount, w) : {},
-      sum = Object.values(w).reduce(
-        (a, b) => a + (Number.isFinite(b) ? b : 0),
-        0,
-      );
-    for (const mid of members) {
-      const result = $('#share-' + mid);
-      result.innerHTML = `<strong class="money">${money(split[mid] || 0)}</strong><small>${w[mid] === 0 ? 'Not included' : sum > 0 && valid ? ((w[mid] / sum) * 100).toFixed(1) + '%' : '—'}</small>`;
-      $(`[data-split-id="${mid}"]`).classList.toggle('excluded', w[mid] === 0);
-    }
-    $('#split-total').textContent = money(
-      Object.values(split).reduce((a, b) => a + b, 0),
-    );
-    $('#split-caption').textContent =
-      sum > 0 ? 'Total allocated' : 'Include at least one roommate';
+  bindSplitEditor($('#expense-amount'), (amount) => {
     if ($('#scope-current')) $('#scope-current').textContent = money(amount);
-  }
-  $('#expense-amount').addEventListener('input', updatePreview);
-  $$('.weight-input').forEach((el) =>
-    el.addEventListener('input', updatePreview),
-  );
-  $('#equal-split').addEventListener('click', () => {
-    $$('.weight-input').forEach((el) => (el.value = '1'));
-    updatePreview();
   });
   $('#make-recurring')?.addEventListener('change', (e) => {
     $('#recur-fields').hidden = !e.target.checked;
+    labelSubmit();
+  });
+  function labelSubmit() {
+    $('#step-submit').textContent =
+      step < steps
+        ? 'Next'
+        : editing
+          ? 'Save changes'
+          : $('#make-recurring').checked
+            ? 'Create recurring bill'
+            : 'Add expense';
+  }
+  function showStep(next) {
+    step = next;
+    $('#expense-step-1').hidden = step !== 1;
+    $('#expense-step-2').hidden = step !== 2;
+    $('#step-cancel').hidden = step !== 1;
+    $('#step-back').hidden = step !== 2;
+    $('.dialog-header p').textContent =
+      step === 1 ? 'Step 1 of 2: Details' : 'Step 2 of 2: Split';
+    labelSubmit();
+    $('#dialog').scrollTop = 0;
+    $(step === 1 ? '#expense-title' : '.weight-input').focus({
+      preventScroll: true,
+    });
+  }
+  labelSubmit();
+  $('#step-back').addEventListener('click', () => {
+    clearFormError('expense-form');
+    showStep(1);
   });
   $('#expense-form').addEventListener('submit', (event) => {
     event.preventDefault();
@@ -798,10 +1097,10 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
     const title = $('#expense-title').value.trim(),
       amount = parseMoney($('#expense-amount').value),
       date = $('#expense-date').value,
-      payer = $('#expense-payer').value,
+      payer = $('#split-payer').value,
       category = $('#expense-category').value,
       notes = $('#expense-notes').value.trim(),
-      w = readWeights();
+      weights = readWeights();
     if (!title)
       return showFormError(
         'expense-form',
@@ -823,29 +1122,17 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
         'expense-form',
         'Choose a valid bill date between 2000 and 2099.',
       );
-    if (
-      Object.values(w).some(
-        (v) =>
-          !Number.isFinite(v) ||
-          v < 0 ||
-          v > 1000 ||
-          Math.abs(v * 10000 - Math.round(v * 10000)) > 1e-6,
-      )
-    )
-      return showFormError(
-        'expense-form',
-        'Each weight must be between 0 and 1,000, with no more than four decimal places.',
-      );
-    if (Object.values(w).every((v) => v === 0))
-      return showFormError(
-        'expense-form',
-        'At least one roommate needs a weight greater than 0. Nobody can share an expense if everyone is excluded.',
-      );
-    if (!members.includes(payer))
-      return showFormError(
-        'expense-form',
-        'Choose a payer from this household.',
-      );
+    if (step < steps) {
+      $('#step-title').textContent =
+        `${title}, paid by ${payer === state.currentUserId ? 'you' : user(payer).name}`;
+      $('#step-amount').textContent = money(amount);
+      splitShownAt = Date.now();
+      return showStep(2);
+    }
+    // A double-click on Next must not also add the bill.
+    if (Date.now() - splitShownAt < 500) return;
+    if (weightProblem(weights))
+      return showFormError('expense-form', weightProblem(weights));
     const isRecur = !editing && $('#make-recurring')?.checked,
       frequency = $('#expense-frequency')?.value || 'monthly';
     const path = editing
@@ -853,7 +1140,7 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
       : isRecur
         ? '/recurring'
         : '/expenses';
-    const body = { title, amount, date, payer, category, notes, weights: w };
+    const body = { title, amount, date, payer, category, notes, weights };
     if (editing) body.revision = existing.revision;
     if (isRecur) body.frequency = frequency;
     const message = editing
@@ -861,7 +1148,7 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
           getExpense(id).revision === existing.revision
             ? 'No changes to save.'
             : r
-              ? 'This occurrence was updated.'
+              ? 'This bill was updated. The schedule is unchanged.'
               : 'Expense updated. Roommates can review their shares again.'
       : isRecur
         ? 'Recurring bill created.'
@@ -872,7 +1159,6 @@ function openExpenseEditor({ id = null, recurring = false } = {}) {
       message,
     });
   });
-  updatePreview();
   setTimeout(() => $('#expense-title')?.focus({ preventScroll: true }), 30);
 }
 function nextOccurrenceAfter(r, date) {
@@ -887,18 +1173,18 @@ function renderReceipt(expense) {
   const path = housePath('/expenses/' + expense.id + '/receipt');
   return `<section class="form-section">
     <div class="form-section-head"><h3>Receipt</h3></div>
-    ${receipt ? `<div class="receipt-actions">
-      <a class="text-btn receipt-link" href="/api${h(path + '/' + receipt.id)}" download>${icon('receipt')}Download ${h(receipt.name)}</a>
-      <button class="text-btn" data-action="remove-receipt" data-id="${h(expense.id)}">Remove receipt</button>
+    ${receipt ? `<div class="receipt-file">
+      <a class="text-btn" href="/api${h(path + '/' + receipt.id)}" download aria-label="Download ${h(receipt.name)}">${icon('receipt')}<span>${h(receipt.name)}</span></a>
+      <button class="text-btn" data-action="remove-receipt" data-id="${h(expense.id)}">Remove</button>
     </div>` : ''}
-    <form id="receipt-form" class="receipt-actions">
+    <form id="receipt-form" class="receipt-form">
       <div id="receipt-form-error" class="error-box" role="alert" hidden></div>
       <div class="field">
-        <label for="receipt-file">${receipt ? 'Choose a replacement' : 'Choose a receipt'}</label>
+        <label for="receipt-file">${receipt ? 'Choose a replacement' : 'Choose a file'}</label>
         <input id="receipt-file" type="file" accept=".pdf,.jpg,.jpeg,.png" aria-describedby="receipt-hint" required>
-        <small id="receipt-hint">PDF, JPEG, or PNG up to 5 MB. Visible to the household.</small>
+        <small id="receipt-hint">PDF, JPEG, or PNG up to 5 MB, visible to the household</small>
       </div>
-      <button class="btn small" type="submit">${receipt ? 'Replace receipt' : 'Attach receipt'}</button>
+      <button class="btn" type="submit">${receipt ? 'Replace receipt' : 'Attach receipt'}</button>
     </form>
   </section>`;
 }
@@ -907,28 +1193,79 @@ function openExpense(id) {
   if (!e) return;
   const s = status(e),
     split = shares(e),
+    locked = isLocked(e),
     myShare = split[state.currentUserId] || 0,
-    canApprove =
-      e.date <= state.today &&
-      myShare > 0 &&
-      e.approvals[state.currentUserId] !== 'approved',
-    r = e.recurringId ? getRecurring(e.recurringId) : null;
-  let message =
-    s === 'scheduled'
-      ? `This bill is scheduled for ${fullDate(e.date)}. It does not affect balances and cannot be approved before its bill date.`
-      : s === 'approved'
-        ? 'Everyone has confirmed their share. This expense is included in household balances.'
-        : s === 'changes'
-          ? 'A roommate requested a change. The entire bill stays out of balances until all shares are approved.'
-          : 'Each included roommate confirms their own share. Until everyone approves, this bill stays out of balances.';
-  const members = Array.from(
-    new Set([...memberIds(), ...Object.keys(e.weights)]),
+    canReview = !locked && e.date <= state.today && myShare > 0,
+    canApprove = canReview && e.approvals[state.currentUserId] !== 'approved',
+    r = e.recurringId ? getRecurring(e.recurringId) : null,
+    comments = e.comments || [];
+  const message = locked
+    ? 'This bill includes someone who left, so it’s kept as a record and can’t be changed. You can still comment or attach a receipt.'
+    : {
+        scheduled: `Scheduled for ${fullDate(e.date)}. It can be approved from that date and doesn’t affect balances yet.`,
+        approved:
+          'Everyone approved their share, so this bill counts toward balances.',
+        changes:
+          'A roommate requested a change. This bill stays out of balances until every share is approved.',
+        pending:
+          'This bill stays out of balances until everyone included approves their share.',
+      }[s];
+  const people = Array.from(
+    new Set([
+      ...memberIds(),
+      ...Object.keys(e.weights).filter((mid) => e.weights[mid] > 0),
+    ]),
   );
-  const body = `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Total expense</div><div class="amount money">${money(e.amount)}</div></div><div style="text-align:right">${badge(s)}<div class="small muted" style="margin-top:10px">${h(day(e.date, { month: 'short', day: 'numeric', year: 'numeric' }))}<br>${h(e.category)} · ${h(first(e.payer))} paid</div></div></div><div class="alert ${s === 'pending' || s === 'changes' ? 'warn' : s === 'scheduled' ? 'info' : ''}">${icon(s === 'approved' ? 'checkCircle' : s === 'scheduled' ? 'calendar' : 'clock')}<span>${h(message)}</span></div>${e.isOverride && r ? `<div class="scope-box" style="margin-top:16px;margin-bottom:0"><strong>${icon('repeat')}One-time change</strong><p>This bill is ${money(e.amount)}. The recurring default is still ${money(r.amount)} ${r.frequency === 'monthly' ? 'per month' : 'per week'}.</p></div>` : ''}${e.notes ? `<p style="font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:19px 0;color:#7b876f">${h(e.notes)}</p>` : ''}${renderReceipt(e)}<section class="form-section"><div class="form-section-head"><h3>Everyone’s share</h3><span class="small muted">Total: ${money(e.amount)}</span></div>${members.map((mid) => `<div class="detail-person"><div class="flex">${avatar(mid)}<span>${nameLabel(mid)}<span class="small muted" style="display:block">Weight ${h(e.weights[mid] || 0)}</span></span></div><span class="money">${money(split[mid] || 0)}</span>${!(split[mid] > 0) ? '<span class="badge neutral">Not included</span>' : s === 'scheduled' ? '<span class="badge scheduled">Scheduled</span>' : badge(e.approvals[mid] === 'approved' ? 'approved' : e.approvals[mid] === 'changes' ? 'changes' : 'pending', e.approvals[mid] === 'approved' ? 'Approved' : e.approvals[mid] === 'changes' ? 'Change asked' : 'Pending')}</div>`).join('')}</section><section class="form-section"><div class="form-section-head"><h3>Conversation <span class="muted" style="font-weight:400">(${(e.comments || []).length})</span></h3></div>${(e.comments || []).length ? (e.comments || []).map((c) => `<article class="comment-box"><div class="between"><div class="flex">${avatar(c.userId, 'tiny')}<strong class="small">${h(first(c.userId))}</strong></div><span class="small muted">${h(stamp(c.at))}</span></div><p>${h(c.text)}</p></article>`).join('') : '<p class="small muted">Something to clarify? Leave a note for your roommates.</p>'}<form id="comment-form" class="comment-form"><label class="sr-only" for="comment-text">Comment</label><input id="comment-text" maxlength="500" placeholder="Add a comment…" required autocomplete="off"><button class="btn small" type="submit">Post ${icon('arrow')}</button></form></section>`;
-  const actions = `<button class="icon-btn" data-action="delete-expense" data-id="${h(id)}" aria-label="Delete expense">${icon('trash')}</button><button class="btn" data-action="edit-expense" data-id="${h(id)}">${icon('edit')}Edit</button><span class="push"></span>${myShare > 0 && e.date <= state.today ? `<button class="btn ${canApprove ? '' : 'small'}" data-action="request-change" data-id="${h(id)}">Request change</button>` : ''}${canApprove ? `<button class="btn primary" data-action="approve" data-id="${h(id)}">${icon('check')}Approve my ${money(myShare)}</button>` : `<button class="btn primary" data-action="close">Done</button>`}`;
+  const shareStatus = (mid) =>
+    !(split[mid] > 0)
+      ? badge('neutral', 'Not included')
+      : s === 'scheduled'
+        ? badge('scheduled')
+        : badge(
+            e.approvals[mid],
+            { approved: 'Approved', changes: 'Change requested' }[
+              e.approvals[mid]
+            ] || 'Pending',
+          );
+  const body = `
+    <div class="bill-total"><strong class="money">${money(e.amount)}</strong>${badge(s)}</div>
+    <p class="muted">${h(first(e.payer))} paid · ${h(fullDate(e.date))} · ${h(e.category)}</p>
+    <div class="split-bar" aria-hidden="true">${splitBar(split, e.approvals)}</div>
+    ${e.notes ? `<p class="prose">${h(e.notes)}</p>` : ''}
+    ${note(s === 'approved' ? 'checkCircle' : s === 'scheduled' ? 'calendar' : 'clock', h(message), s === 'pending' || s === 'changes' ? 'warn' : '')}
+    ${e.isOverride && r ? note('repeat', `One-time change. The schedule ${r.endDate ? 'was' : 'is still'} ${money(r.amount)} ${r.frequency === 'monthly' ? 'a month' : 'a week'}.`) : ''}
+    ${renderReceipt(e)}
+    <section class="form-section">
+      <div class="form-section-head"><h3>Shares</h3></div>
+      ${people
+        .map(
+          (mid) => `<div class="share-row ${split[mid] > 0 ? '' : 'excluded'}">
+            <span class="share-name"><span class="share-key ${split[mid] > 0 ? shareTone(mid) : 'none'} ${e.approvals[mid] === 'approved' ? '' : 'open'}"></span><span>${nameLabel(mid)}</span></span>
+            <span class="share-weight">Weight ${h(e.weights[mid] || 0)}</span>
+            ${shareStatus(mid)}
+            <span class="money">${money(split[mid] || 0)}</span>
+          </div>`,
+        )
+        .join('')}
+    </section>
+    <section class="form-section">
+      <div class="form-section-head"><h3>Comments</h3></div>
+      ${comments
+        .map(
+          (c) =>
+            `<article class="comment">${avatar(c.userId)}<div class="row-copy"><h4>${nameLabel(c.userId)}</h4><small>${h(stamp(c.at))} CT</small><p class="prose">${h(c.text)}</p></div></article>`,
+        )
+        .join('')}
+      <form id="comment-form" class="comment-form"><div class="field"><label class="sr-only" for="comment-text">Comment</label><input id="comment-text" maxlength="500" placeholder="Add a comment" required autocomplete="off"></div><button class="btn" type="submit">Post</button></form>
+    </section>`;
+  const actions = `${
+    locked
+      ? ''
+      : `<button class="icon-btn" data-action="delete-expense" data-id="${h(id)}" aria-label="Remove expense">${icon('trash')}</button><button class="btn" data-action="edit-expense" data-id="${h(id)}">Edit</button>`
+  }<span class="push"></span>${canReview ? `<button class="btn" data-action="request-change" data-id="${h(id)}">Request change</button>` : ''}${canApprove ? `<button class="btn primary" data-action="approve" data-id="${h(id)}">Approve my ${money(myShare)}</button>` : `<button class="btn primary" data-action="close">Done</button>`}`;
   openDialog(
     e.title,
-    `Added by ${first(e.creator)} · ${e.recurringId ? 'Recurring expense' : 'One-time expense'}`,
+    `Added by ${first(e.creator)}${e.recurringId ? ' · Recurring bill' : ''}`,
     body,
     actions,
     'wide',
@@ -971,9 +1308,9 @@ function openExpense(id) {
         button: event.submitter,
         after: () => {
           openExpense(id);
-          $('#comment-text').focus({ preventScroll: true });
+          $('#comment-text').focus();
         },
-        message: 'Comment added to the household conversation.',
+        message: 'Comment added.',
       },
     );
   });
@@ -1003,7 +1340,10 @@ function openRequestChange(id) {
   openDialog(
     'Request a change',
     e.title,
-    `<form id="request-form"><div class="field"><label for="change-reason">What needs changing?</label><textarea id="change-reason" maxlength="500" required placeholder="e.g. I was away this week, so I shouldn’t be included."></textarea><small>Your note will be visible to everyone in the household.</small></div><div class="alert warn" style="margin-top:18px">${icon('info')}This puts your share into “Changes requested.” The bill will stay out of everyone’s balance until all shares are approved again.</div></form>`,
+    `<form id="request-form">
+      <div class="field"><label for="change-reason">What needs changing?</label><textarea id="change-reason" maxlength="500" required placeholder="I was away this week, so I shouldn’t be included"></textarea><small>Your household can see this note</small></div>
+      ${note('info', 'The bill stays out of everyone’s balance until all shares are approved again.', 'warn')}
+    </form>`,
     `<button class="btn" data-action="expense" data-id="${h(id)}">Cancel</button><button class="btn primary" form="request-form" type="submit">Send request</button>`,
     'compact',
   );
@@ -1031,8 +1371,8 @@ function openDeleteExpense(id) {
   if (!e) return;
   openDialog(
     'Remove this expense?',
-    e.title,
-    `<div class="alert warn">${icon('trash')}Removing this expense takes it out of everyone’s balance. Payments already recorded will not be deleted.${e.recurringId ? ' Other bills on this schedule will remain.' : ''}</div>`,
+    `${e.title} · ${money(e.amount)}`,
+    `<p>This takes it out of everyone’s balance. Payments already recorded stay as they are.${e.recurringId ? ' Other bills on this schedule stay too.' : ''}</p>`,
     `<button class="btn" data-action="expense" data-id="${h(id)}">Keep expense</button><button class="btn danger" data-action="confirm-delete" data-id="${h(id)}">Remove expense</button>`,
     'compact',
   );
@@ -1043,11 +1383,34 @@ function openSchedule(id) {
   const instances = groupExpenses()
     .filter((e) => e.recurringId === id)
     .sort((a, b) => a.date.localeCompare(b.date));
+  const split = shares(r);
   openDialog(
     r.title,
-    `${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'} · ${first(r.payer)} pays · ${Object.values(r.weights).filter((v) => v > 0).length} included roommates`,
-    `<div class="detail-total"><div><div class="eyebrow" style="margin-bottom:8px">Schedule default</div><div class="amount money">${money(r.amount)}</div></div><span class="badge neutral">${r.endDate ? 'Stopped' : r.frequency === 'monthly' ? 'Every month' : 'Every week'}</span></div><div class="alert">${icon('shield')}${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}. Historical bills remain available below.` : 'Choose a bill below to review or edit that occurrence.'}</div><section class="form-section"><h3 style="margin-bottom:6px">Individual bills</h3>${instances.length ? instances.map((e) => `<div class="schedule-row"><div style="flex:1;min-width:110px"><button class="text-btn" style="font-size:12px" data-action="expense" data-id="${h(e.id)}" aria-label="View bill for ${h(fullDate(e.date))}">${h(r.frequency === 'monthly' ? month(e.date) + ' ' + e.date.slice(0, 4) : fullDate(e.date))}</button><div class="small muted">${h(day(e.date))} · ${e.isOverride ? 'One-time change' : statusLabel(status(e))}</div></div><div style="text-align:right"><div class="money">${money(e.amount)}</div>${e.isOverride ? '<span class="badge override" style="font-size:8px;margin-top:4px">Schedule unchanged</span>' : ''}</div><button class="btn small" data-action="edit-expense" data-id="${h(e.id)}">${icon('edit')}Edit this bill</button></div>`).join('') : '<p class="muted small" style="margin:20px 0">No bills to show yet.</p>'}</section><p class="form-hint">Scheduled bills become eligible for approval on their bill date.</p>`,
-    `${r.endDate ? '' : `<button class="btn danger" data-action="stop-schedule" data-id="${h(id)}">Stop recurring bill</button><button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future default</button>`}<button class="btn primary" data-action="close">Done</button>`,
+    `${r.frequency === 'monthly' ? 'Monthly' : 'Weekly'} · ${first(r.payer)} pays · ${includedLabel(r)}`,
+    `<div class="bill-total"><strong class="money">${money(r.amount)}</strong><span class="muted">${r.endDate ? `Stopped after ${h(fullDate(r.endDate))}` : r.frequency === 'monthly' ? 'a month' : 'a week'}</span></div>
+    <div class="split-bar" aria-hidden="true">${splitBar(split)}</div>
+    <div class="share-legend">${Object.entries(split)
+      .filter(([, cents]) => cents > 0)
+      .map(
+        ([mid, cents]) =>
+          `<span class="share-name"><span class="share-key ${shareTone(mid)}"></span><span>${nameLabel(mid)}</span><span class="money">${money(cents)}</span></span>`,
+      )
+      .join('')}</div>
+    <section class="form-section">
+      <div class="form-section-head"><h3>Bills</h3></div>
+      ${
+        instances
+          .map(
+            (e) => `<div class="schedule-row"><button class="list-row flush" data-action="expense" data-id="${h(e.id)}">
+              <span class="row-copy"><strong>${h(fullDate(e.date))}</strong>${e.isOverride ? '<small>One-time change</small>' : ''}</span>
+              <span class="row-end"><span class="money">${money(e.amount)}</span>${badge(status(e))}</span>
+            </button>${isLocked(e) ? '' : `<button class="text-btn" data-action="edit-expense" data-id="${h(e.id)}" aria-label="Edit only the ${h(fullDate(e.date))} bill">Edit</button>`}</div>`,
+          )
+          .join('') || '<p class="muted">No bills to show yet.</p>'
+      }
+    </section>
+    <p class="hint">Edit changes only that bill</p>`,
+    `${r.endDate ? '' : `<button class="btn danger" data-action="stop-schedule" data-id="${h(id)}">Stop schedule</button><button class="btn" data-action="edit-template" data-id="${h(id)}">Edit future bills</button>`}<span class="push"></span><button class="btn primary" data-action="close">Done</button>`,
   );
 }
 function openStopSchedule(id) {
@@ -1057,7 +1420,7 @@ function openStopSchedule(id) {
   openDialog(
     'Stop this recurring bill?',
     r.title,
-    `<div class="alert warn">${icon('repeat')}<div>No bills will occur after ${h(fullDate(endDate))} (U.S. Central time). All future bills on this schedule will be canceled, including one-time overrides. Today’s and past bills, approvals, and recorded payments stay unchanged.</div></div><p class="form-hint">This schedule cannot be restarted. You can create a new recurring bill later.</p>`,
+    `<p>No bills will occur after ${h(fullDate(endDate))} (U.S. Central time). Upcoming bills are canceled, including one-time changes. Today’s and past bills, approvals, and payments stay as they are.</p><p>A stopped schedule can’t be restarted, but you can create a new one.</p>`,
     `<button class="btn" data-action="schedule" data-id="${h(id)}">Keep schedule</button><button class="btn danger" id="confirm-stop-schedule">Stop recurring bill</button>`,
     'compact',
   );
@@ -1068,7 +1431,7 @@ function openStopSchedule(id) {
     }, {
       button: event.currentTarget,
       after: () => openSchedule(id),
-      message: 'Recurring bill stopped. Historical bills are unchanged.',
+      message: 'Recurring bill stopped. Past bills are unchanged.',
     });
   });
 }
@@ -1079,35 +1442,58 @@ function openTemplateEditor(id) {
     (e) => e.recurringId === id && e.date > state.today,
   );
   openDialog(
-    'Change the future default',
+    'Edit future bills',
     r.title,
-    `<form id="template-form" novalidate><div id="template-form-error" class="error-box" role="alert" hidden></div><div class="alert warn">${icon('repeat')}This changes the schedule and future bills after ${h(day(state.today))}. Past bills and one-time overrides stay as they are.</div><div class="field" style="margin-top:21px"><label for="template-amount">New recurring amount (USD)</label><div class="currency-input"><span>$</span><input id="template-amount" class="amount-input" inputmode="decimal" value="${(r.amount / 100).toFixed(2)}" required></div></div><section class="form-section"><h3 style="font-size:12px">What changes?</h3>${future.length ? future.map((e) => `<div class="timeline-row"><span>${h(fullDate(e.date))} ${e.isOverride ? '<span class="badge override">Keep override</span>' : ''}</span><strong class="money" ${e.isOverride ? '' : `data-future-preview="${h(e.id)}"`}>${money(e.amount)}</strong></div>`).join('') : '<p class="small muted" style="margin-top:10px">The new default applies to upcoming bills that follow the schedule.</p>'}</section></form>`,
-    `<button class="btn" data-action="schedule" data-id="${h(id)}">Cancel</button><button class="btn primary" form="template-form" type="submit">Update future default</button>`,
-    'compact',
+    `<form id="template-form" novalidate>
+      <div id="template-form-error" class="error-box" role="alert" hidden></div>
+      <div class="form-grid">
+        ${amountField('template-amount', 'Amount (USD)', r.amount)}
+        ${payerField('Who pays?', r.payer)}
+      </div>
+      ${splitEditor(r.weights)}
+      <section class="form-section">
+        <div class="form-section-head"><h3>Bills this changes</h3></div>
+        ${future
+          .map(
+            (e) =>
+              `<div class="timeline-row"><span>${h(fullDate(e.date))}${e.isOverride ? ' · One-time change, stays as is' : ''}</span><span class="money" ${e.isOverride ? '' : 'data-future-preview'}>${money(e.amount)}</span></div>`,
+          )
+          .join('')}
+        <p class="hint">Every later bill on this schedule follows too. Bills up to ${h(day(state.today))} stay the same.</p>
+      </section>
+    </form>`,
+    `<button class="btn" data-action="schedule" data-id="${h(id)}">Cancel</button><button class="btn primary" form="template-form" type="submit">Save future bills</button>`,
+    'wide',
   );
-  $('#template-amount').addEventListener('input', () => {
+  bindSplitEditor($('#template-amount'), (amount) => {
     $$('[data-future-preview]').forEach(
-      (el) =>
-        (el.textContent = money(parseMoney($('#template-amount').value) || 0)),
+      (el) => (el.textContent = money(amount)),
     );
   });
   $('#template-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    const amount = parseMoney($('#template-amount').value);
+    const amount = parseMoney($('#template-amount').value),
+      payer = $('#split-payer').value,
+      weights = readWeights();
     if (amount === null)
       return showFormError(
         'template-form',
-        'Enter a positive USD amount with up to two decimal places.',
+        'Enter a positive USD amount with no more than two decimal places (up to $1,000,000).',
       );
+    if (weightProblem(weights))
+      return showFormError('template-form', weightProblem(weights));
     updateHousehold(
       '/recurring/' + id,
       'PATCH',
-      { amount, revision: r.revision },
+      { amount, payer, weights, revision: r.revision },
       {
         button: event.submitter,
         form: 'template-form',
         after: () => openSchedule(id),
-        message: 'Future default saved.',
+        message: () =>
+          getRecurring(id).revision === r.revision
+            ? 'No changes to save.'
+            : 'Future bills updated. Past bills are unchanged.',
       },
     );
   });
@@ -1118,14 +1504,22 @@ function openSettle(otherId) {
     toast('You are already settled up with this roommate.');
     return;
   }
-  const from = net < 0 ? state.currentUserId : otherId,
-    to = net < 0 ? otherId : state.currentUserId,
-    limit = Math.abs(net);
+  const limit = Math.abs(net);
   openDialog(
     'Record a payment',
-    'For a payment already made outside Split Happens.',
-    `<form id="settle-form" novalidate><div id="settle-form-error" class="error-box" role="alert" hidden></div><div class="flex" style="justify-content:center;margin-bottom:23px;gap:19px"><div style="text-align:center">${avatar(from, 'large')}<div class="small" style="margin-top:7px">${h(first(from))}</div></div>${icon('arrow')}<div style="text-align:center">${avatar(to, 'large')}<div class="small" style="margin-top:7px">${h(first(to))}</div></div></div><div class="alert info">${icon('wallet')}No money is sent here. Record a payment only after it has happened through Venmo, Zelle, cash, or another service.</div><div class="form-grid" style="margin-top:22px"><div class="field"><label for="settle-amount">${net < 0 ? 'Amount paid' : 'Amount received'} (USD)</label><div class="currency-input"><span>$</span><input id="settle-amount" class="amount-input" inputmode="decimal" value="${(limit / 100).toFixed(2)}" required></div><small>Outstanding: ${money(limit)}. Partial payments are okay.</small></div><div class="field"><label for="settle-method">Paid through</label><select id="settle-method"><option>Venmo</option><option>Zelle</option><option>Apple Pay</option><option>Cash</option><option>Other</option></select></div></div><div class="form-check-row" style="margin-top:20px"><label class="checkbox-line"><input id="payment-confirmed" type="checkbox" required>I confirm this payment has already happened.</label></div></form>`,
-    `<button class="btn" data-action="close">Cancel</button><button class="btn primary" form="settle-form" type="submit">${icon('check')}Record payment</button>`,
+    net < 0
+      ? `You owe ${first(otherId)} ${money(limit)}`
+      : `${first(otherId)} owes you ${money(limit)}`,
+    `<form id="settle-form" novalidate>
+      <div id="settle-form-error" class="error-box" role="alert" hidden></div>
+      <div class="form-grid">
+        ${amountField('settle-amount', `${net < 0 ? 'You paid' : 'You received'} (USD)`, limit, 'Partial payments are fine')}
+        <div class="field"><label for="settle-method">Paid through</label><select id="settle-method"><option>Venmo</option><option>Zelle</option><option>Apple Pay</option><option>Cash</option><option>Other</option></select></div>
+      </div>
+      <label class="checkbox-line form-section"><input id="payment-confirmed" type="checkbox" required>This payment has already happened</label>
+      ${note('wallet', 'Split Happens doesn’t send money. This only updates the balance between you.')}
+    </form>`,
+    `<button class="btn" data-action="close">Cancel</button><button class="btn primary" form="settle-form" type="submit">Record payment</button>`,
     'compact',
   );
   $('#settle-form').addEventListener('submit', (event) => {
@@ -1153,24 +1547,133 @@ function openSettle(otherId) {
       {
         button: event.submitter,
         form: 'settle-form',
-        message: 'Payment recorded. Your roommate balance is updated.',
+        message: 'Payment recorded. Your balance is updated.',
       },
     );
   });
 }
 function rotateInviteButton() {
   return house().createdBy === state.currentUserId
-    ? '<button class="btn" data-action="rotate-invite">Replace invite code</button>'
+    ? '<button class="btn" data-action="rotate-invite">Replace code</button>'
     : '';
 }
 function openInvite() {
   if (!house()) return openHouses();
   openDialog(
-    'Bring your roommates in.',
+    'Invite a roommate',
     house().name,
-    `<p class="small muted" style="line-height:1.9">Share this code with a roommate. They can choose “Join a household” and enter it.</p><div class="invite-code">${h(house().code)}</div>`,
-    `<button class="btn" data-action="close">Done</button><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy code</button>${rotateInviteButton()}`,
+    `<p>Send them this code. They enter it after choosing “Join with a code”.</p><div class="invite-code">${h(house().code)}</div>`,
+    `${rotateInviteButton()}<span class="push"></span><button class="btn" data-action="close">Done</button><button class="btn primary" data-action="copy-invite">${icon('copy')}Copy code</button>`,
     'compact',
+  );
+}
+function openRenameHousehold() {
+  if (!house()) return;
+  openDialog(
+    'Rename household',
+    'Everyone in the household sees the new name',
+    `<form id="rename-house-form" novalidate><div id="rename-house-form-error" class="error-box" role="alert" hidden></div><div class="field"><label for="rename-house">Household name</label><input id="rename-house" maxlength="45" value="${h(house().name)}" required autocomplete="off"></div></form>`,
+    `<button class="btn" data-action="close">Cancel</button><button class="btn primary" type="submit" form="rename-house-form">Save name</button>`,
+    'compact',
+  );
+  $('#rename-house').focus();
+  $('#rename-house').select();
+  $('#rename-house-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('#rename-house').value.trim();
+    if (!name)
+      return showFormError('rename-house-form', 'Give your household a name.');
+    updateHousehold('', 'PATCH', { name }, {
+      button: event.submitter,
+      form: 'rename-house-form',
+      message: 'Household name saved.',
+    });
+  });
+}
+function openLeaveHousehold() {
+  if (!house()) return;
+  const id = state.currentUserId;
+  const others = memberIds().filter((mid) => mid !== id);
+  const { balances, bills, schedules } = leaveBlockers(id, {
+    members: memberIds(),
+    expenses: groupExpenses(),
+    recurring: groupRecurring(),
+    settlements: state.settlements,
+    today: state.today,
+  });
+  const blocker = (title, detail, action, itemId, label) =>
+    `<div class="list-row flush"><span class="row-copy"><strong>${h(title)}</strong><small>${h(detail)}</small></span><button class="btn small" data-action="${action}" data-id="${h(itemId)}" aria-label="${h(label + ', ' + title)}">${label}</button></div>`;
+  const blockers = [
+    ...balances.map(({ id: other, net }) =>
+      blocker(
+        net < 0
+          ? `You owe ${first(other)} ${money(-net)}`
+          : `${first(other)} owes you ${money(net)}`,
+        'Settle outside the app, then record it',
+        'settle',
+        other,
+        'Record payment',
+      ),
+    ),
+    ...bills.map((e) =>
+      blocker(
+        e.title,
+        e.date > state.today
+          ? 'Upcoming bill that includes you'
+          : 'Not everyone has approved this bill',
+        'expense',
+        e.id,
+        'Open bill',
+      ),
+    ),
+    ...schedules.map((r) =>
+      blocker(
+        r.title,
+        'Recurring bill that includes you',
+        'edit-template',
+        r.id,
+        'Edit split',
+      ),
+    ),
+  ];
+  if (blockers.length) {
+    openDialog(
+      `Before you leave ${house().name}`,
+      'Clear these first, so nobody’s balance changes after you go',
+      blockers.join(''),
+      '<button class="btn primary" data-action="close">Done</button>',
+    );
+    return;
+  }
+  openDialog(
+    `Leave ${house().name}?`,
+    'You’re settled up, with no open bills',
+    `<p>You’ll lose access to this household. Your name stays on past bills and payments, and those can no longer be changed.</p>${
+      others.length
+        ? `<p>${house().createdBy === id ? `${h(first(others[0]))} becomes the creator and can replace the invite code. ` : ''}You can come back with an invite code.</p>`
+        : `<p>You’re the last person here. Save this code if you might come back, because it’s the only way in.</p><div class="invite-code">${h(house().code)}</div>`
+    }`,
+    '<button class="btn" data-action="close">Stay</button><button class="btn danger" data-action="confirm-leave">Leave household</button>',
+    'compact',
+  );
+}
+function leaveHousehold(button) {
+  const name = house().name;
+  return withRequest(
+    async () => {
+      await api(housePath('/members/me'), { method: 'DELETE' });
+      closeDialog();
+      try {
+        await enterAccount(await api('/me'));
+      } catch (error) {
+        showStartup(error.message, true);
+        return;
+      }
+      resetView();
+      render();
+      toast('You left ' + name + '.');
+    },
+    { button },
   );
 }
 function openRotateInvite() {
@@ -1178,7 +1681,7 @@ function openRotateInvite() {
   openDialog(
     'Replace the invite code?',
     house().name,
-    '<p>Anyone who still needs to join will need the new code. The current code will stop working immediately.</p>',
+    '<p>The current code stops working immediately. Anyone who still needs to join will need the new one.</p>',
     `<button class="btn" data-action="invite">Cancel</button><button class="btn primary" data-action="confirm-rotate-invite" data-id="${h(house().code)}">Replace code</button>`,
     'compact',
   );
@@ -1213,19 +1716,25 @@ function openHouses() {
   const houses = state.households.filter((x) => x.members.includes(me().id));
   openDialog(
     'Your households',
-    'Keep each shared home in its own space.',
-    `${houses.length ? houses.map((g) => `<button class="switch-house ${g.id === house()?.id ? 'active' : ''}" data-action="switch-house" data-id="${h(g.id)}"><span class="flex"><span class="house-icon">${icon('home')}</span><span><strong style="font-size:12px">${h(g.name)}</strong><span class="small muted" style="display:block">${g.members.length} ${g.members.length === 1 ? 'member' : 'members'}</span></span></span>${g.id === house()?.id ? icon('check') : icon('chevron')}</button>`).join('') : '<p class="small muted" style="line-height:1.9">You haven’t joined a household yet. Start one or use an invitation code.</p>'}`,
-    `<button class="btn" data-action="join-house">${icon('link')}Join with a code</button><button class="btn primary" data-action="create-house">${icon('plus')}Create household</button>`,
+    'Each one keeps its own bills and balances',
+    houses
+      .map((g) => {
+        const current = g.id === house()?.id;
+        return `<button class="list-row house-option ${current ? 'active' : ''}" data-action="switch-house" data-id="${h(g.id)}" ${current ? 'aria-current="true"' : ''}><span class="row-copy"><strong>${h(g.name)}</strong><small>${plural(g.members.length, 'roommate')}</small></span>${current ? icon('check') : ''}</button>`;
+      })
+      .join('') ||
+      '<p>You haven’t joined a household yet. Create one, or join with a code from a roommate.</p>',
+    `<button class="btn" data-action="join-house">Join with a code</button><button class="btn primary" data-action="create-house">Create household</button>`,
     'compact',
   );
 }
 function openCreateHousehold() {
   if (!me()) return;
   openDialog(
-    'Make yourself at home.',
-    'Create a household for your shared expenses.',
-    `<form id="create-house-form" novalidate><div id="create-house-form-error" class="error-box" role="alert" hidden></div><div class="field"><label for="house-name">Household name</label><input id="house-name" required maxlength="45" placeholder="e.g. The Greenhouse" autocomplete="off"><small>Something your roommates will recognize.</small></div><div class="alert info" style="margin-top:19px">${icon('users')}You’ll start as the first member. Share the invite code to bring your roommates in.</div></form>`,
-    `<button class="btn" data-action="houses">Back</button><button class="btn primary" type="submit" form="create-house-form">Create household ${icon('arrow')}</button>`,
+    'Create a household',
+    'You’ll get an invite code to share with your roommates',
+    `<form id="create-house-form" novalidate><div id="create-house-form-error" class="error-box" role="alert" hidden></div><div class="field"><label for="house-name">Household name</label><input id="house-name" required maxlength="45" placeholder="Maple Street" autocomplete="off"><small>You can rename it later</small></div></form>`,
+    `<button class="btn" data-action="houses">Back</button><button class="btn primary" type="submit" form="create-house-form">Create household</button>`,
     'compact',
   );
   $('#create-house-form').addEventListener('submit', (event) => {
@@ -1252,10 +1761,10 @@ function openCreateHousehold() {
 function openJoinHousehold() {
   if (!me()) return;
   openDialog(
-    'Join your people.',
-    'Enter the invite code your roommate shared.',
-    `<form id="join-house-form" novalidate><div id="join-house-form-error" class="error-box" role="alert" hidden></div><div class="field"><label for="join-code">Household invite code</label><input id="join-code" maxlength="16" placeholder="Enter invite code" style="font-size:22px;letter-spacing:4px;text-transform:uppercase;text-align:center" autocomplete="off" required><small>You can enter the code in upper or lower case.</small></div><div class="alert info" style="margin-top:19px">${icon('shield')}Joining a household won’t retroactively add you to existing bills. Your roommates choose who participates in each expense.</div></form>`,
-    `<button class="btn" data-action="houses">Back</button><button class="btn primary" type="submit" form="join-house-form">Join household ${icon('arrow')}</button>`,
+    'Join a household',
+    'Enter the invite code your roommate shared',
+    `<form id="join-house-form" novalidate><div id="join-house-form-error" class="error-box" role="alert" hidden></div><div class="field"><label for="join-code">Invite code</label><input id="join-code" class="code-input" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" required></div>${note('info', 'Joining doesn’t add you to existing bills. Your roommates choose who shares each one.')}</form>`,
+    `<button class="btn" data-action="houses">Back</button><button class="btn primary" type="submit" form="join-house-form">Join household</button>`,
     'compact',
   );
   $('#join-house-form').addEventListener('submit', (event) => {
@@ -1286,33 +1795,63 @@ function openJoinHousehold() {
     );
   });
 }
+// A sample bill, drawn as the receipt on the fridge.
+function authIntro() {
+  return `<section class="auth-intro">
+    ${brand()}
+    <div class="auth-scene">
+      <div class="auth-copy">
+        <h1>Every roommate approves their share before it counts</h1>
+        <p>Add a bill, split it evenly or by weight, and see who owes whom. Pay each other however you like, then record it here.</p>
+      </div>
+      <div class="receipt" role="img" aria-label="Sample bill for weekly groceries, $70.35. Priya and Jonah approved $28.14 each. Theo has not approved $14.07 yet.">
+        <span class="magnet">${icon('split')}</span>
+        <div class="receipt-paper">
+          <div class="receipt-title"><strong>Weekly groceries</strong><span>Dec 4, Priya paid</span></div>
+          <div class="receipt-lines">
+            <span>Priya</span><span>approved</span><span>28.14</span>
+            <span>Jonah</span><span>approved</span><span>28.14</span>
+            <span>Theo, half</span><span>waiting</span><span>14.07</span>
+          </div>
+          <div class="receipt-total"><span>Total</span><span>$70.35</span></div>
+          <div class="split-bar"><span class="share you" style="flex-grow:2"></span><span class="share tone-1" style="flex-grow:2"></span><span class="share tone-2 open" style="flex-grow:1"></span></div>
+          <p>Counts once Theo approves</p>
+        </div>
+      </div>
+    </div>
+  </section>`;
+}
 function renderOnboarding() {
-  $('#app').innerHTML =
-    `<main class="auth-page" id="main-content"><section class="auth-art">${brand()}<div class="auth-copy"><h1>Good roommates.<br><span>Clear expectations.</span></h1><p>Your account is ready. All you need now is a place to share.</p></div><div class="auth-quote">Split Happens · CS409 Final Project</div></section><section class="auth-form-side"><div class="auth-form-box"><div class="eyebrow" style="margin-bottom:12px">Welcome, ${h(first(me().id))}</div><h2>Find your household.</h2><p>Start a new home, or join one that’s already here.</p><div class="stack"><button class="btn primary" data-action="create-house">${icon('home')}Create a household</button><button class="btn" data-action="join-house">${icon('link')}Join with an invite code</button></div><button class="text-btn" data-action="signout">${icon('arrowLeft')}Sign out</button></div></section></main>`;
+  $('#app').innerHTML = `<main class="auth-page" id="main-content">
+    ${authIntro()}
+    <section class="auth-form-side"><div class="auth-form-box">
+      <h2>Set up your household</h2>
+      <p>You’re signed in as ${h(me().name)}. Create a household, or join one with a roommate’s code.</p>
+      <div class="stack">
+        <button class="btn primary" data-action="create-house">Create a household</button>
+        <button class="btn" data-action="join-house">Join with a code</button>
+      </div>
+      <div class="auth-foot"><button class="text-btn" data-action="account">Account</button><button class="text-btn" data-action="signout">Sign out</button></div>
+    </div></section>
+  </main>`;
 }
 function renderAuth() {
   const signup = view.authMode === 'signup';
   $('#app').innerHTML = `<main class="auth-page" id="main-content">
-   <section class="auth-art">${brand()}
-     <div class="auth-copy"><h1>Share a home.<br><span>Not the awkward.</span></h1>
-       <p>Fair splits, flexible bills, and everyone on the same page. The roommate app that leaves room for living.</p>
-     </div>
-     <div class="auth-quote">Shared home. Clear money. · Split Happens</div>
-   </section>
-   <section class="auth-form-side"><div class="auth-form-box">
-     <div class="eyebrow" style="margin-bottom:12px">Let’s make it simple</div>
-     <h2>${signup ? 'Make yourself at home.' : 'Welcome home.'}</h2>
-     <p>${signup ? 'Create an account to start sharing expenses.' : 'Sign in to pick up where your household left off.'}</p>
-     <form id="auth-form">
-       <div id="auth-form-error" class="error-box" role="alert" hidden></div>
-       ${signup ? '<div class="field"><label for="auth-name">Your name</label><input id="auth-name" maxlength="50" placeholder="Taylor Morgan" required autocomplete="name"></div>' : ''}
-       <div class="field"><label for="auth-email">Email</label><input id="auth-email" type="email" maxlength="254" placeholder="taylor@example.com" required autocomplete="username"></div>
-       <div class="field"><label for="auth-password">Password</label><input id="auth-password" type="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" ${signup ? 'minlength="8"' : ''}>${signup ? '<small>Use at least eight characters.</small>' : ''}</div>
-       <button class="btn primary" type="submit">${signup ? 'Create account' : 'Sign in'} ${icon('arrow')}</button>
-     </form>
-     <div class="auth-foot">${signup ? 'Already have an account?' : 'New here?'} <button class="text-btn" data-action="auth-mode" data-id="${signup ? 'login' : 'signup'}">${signup ? 'Sign in' : 'Create an account'}</button></div>
-   </div></section>
- </main>`;
+    ${authIntro()}
+    <section class="auth-form-side"><div class="auth-form-box">
+      <h2>${signup ? 'Create an account' : 'Sign in'}</h2>
+      <p>${signup ? 'Next, create a household or join your roommates’' : 'Pick up where your household left off'}</p>
+      <form id="auth-form" class="stack">
+        <div id="auth-form-error" class="error-box" role="alert" hidden></div>
+        ${signup ? '<div class="field"><label for="auth-name">Your name</label><input id="auth-name" maxlength="50" required autocomplete="name"></div>' : ''}
+        <div class="field"><label for="auth-email">Email</label><input id="auth-email" type="email" maxlength="254" required autocomplete="username"></div>
+        <div class="field"><label for="auth-password">Password</label><input id="auth-password" type="password" required autocomplete="${signup ? 'new-password' : 'current-password'}" ${signup ? 'minlength="8"' : ''}>${signup ? '<small>At least 8 characters</small>' : ''}</div>
+        <button class="btn primary" type="submit">${signup ? 'Create account' : 'Sign in'}</button>
+      </form>
+      <div class="auth-foot"><span>${signup ? 'Already have an account?' : 'New here?'}</span><button class="text-btn" data-action="auth-mode" data-id="${signup ? 'login' : 'signup'}">${signup ? 'Sign in' : 'Create an account'}</button></div>
+    </div></section>
+  </main>`;
   $('#auth-form').addEventListener('submit', (event) => {
     event.preventDefault();
     const body = {
@@ -1344,12 +1883,72 @@ function openAccount() {
   const account = me();
   if (!account) return;
   openDialog(
-    account.name,
+    'Account',
     account.email,
-    '',
-    `<button class="btn" data-action="close">Done</button><button class="btn primary" data-action="signout">${icon('logout')}Sign out</button>`,
+    `<form id="profile-form" class="stack" novalidate>
+      <div id="profile-form-error" class="error-box" role="alert" hidden></div>
+      <div class="field"><label for="profile-name">Your name</label><input id="profile-name" maxlength="50" value="${h(account.name)}" required autocomplete="name"><small>Roommates see this on bills and payments</small></div>
+    </form>
+    <div class="account-row"><span>Password</span><button class="text-btn" data-action="change-password">Change password</button></div>`,
+    `<button class="btn" data-action="signout">Sign out</button><span class="push"></span><button class="btn primary" type="submit" form="profile-form">Save name</button>`,
     'compact',
   );
+  $('#profile-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = $('#profile-name').value.trim();
+    if (!name) return showFormError('profile-form', 'Enter your name.');
+    withRequest(
+      async () => {
+        const data = await api('/me', { method: 'PATCH', body: { name } });
+        state = {
+          ...state,
+          users: state.users.map((u) => (u.id === data.user.id ? data.user : u)),
+        };
+        render();
+        closeDialog();
+        toast('Your name is saved.');
+      },
+      { button: event.submitter, form: 'profile-form' },
+    );
+  });
+}
+function openChangePassword() {
+  openDialog(
+    'Change password',
+    '',
+    `<form id="password-form" class="stack" novalidate>
+      <div id="password-form-error" class="error-box" role="alert" hidden></div>
+      <input type="email" value="${h(me().email)}" autocomplete="username" hidden>
+      <div class="field"><label for="current-password">Current password</label><input id="current-password" type="password" required autocomplete="current-password"></div>
+      <div class="field"><label for="new-password">New password</label><input id="new-password" type="password" minlength="8" required autocomplete="new-password"><small>At least 8 characters</small></div>
+    </form>`,
+    `<button class="btn" data-action="account">Back</button><button class="btn primary" type="submit" form="password-form">Change password</button>`,
+    'compact',
+  );
+  $('#current-password').focus();
+  $('#password-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const currentPassword = $('#current-password').value;
+    const newPassword = $('#new-password').value;
+    if (!currentPassword)
+      return showFormError('password-form', 'Enter your current password.');
+    if (newPassword.length < 8)
+      return showFormError(
+        'password-form',
+        'Use at least 8 characters for your new password.',
+      );
+    withRequest(
+      async () => {
+        await api('/me/password', {
+          method: 'POST',
+          body: { currentPassword, newPassword },
+        });
+        closeDialog();
+        toast('Password changed.');
+      },
+      { button: event.submitter, form: 'password-form' },
+    );
+  });
 }
 
 function switchHousehold(id, button) {
@@ -1385,6 +1984,9 @@ document.addEventListener('click', (event) => {
       break;
     case 'account':
       openAccount();
+      break;
+    case 'change-password':
+      openChangePassword();
       break;
     case 'retry':
       bootstrap();
@@ -1477,6 +2079,15 @@ document.addEventListener('click', (event) => {
         message: 'Invite code replaced.',
       });
       break;
+    case 'rename-house':
+      openRenameHousehold();
+      break;
+    case 'leave-house':
+      openLeaveHousehold();
+      break;
+    case 'confirm-leave':
+      leaveHousehold(button);
+      break;
     case 'copy-invite':
       copyInvite();
       break;
@@ -1544,9 +2155,13 @@ $('#dialog').addEventListener('keydown', (event) => {
   if (event.key !== 'Tab') return;
   const focusable = Array.from(
     $('#dialog').querySelectorAll(
-      'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+      'button:not([disabled]),a[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary,[tabindex]:not([tabindex="-1"])',
     ),
-  ).filter((el) => el.getClientRects().length > 0 && !el.closest('[hidden]'));
+  ).filter(
+    (el) =>
+      el.getClientRects().length > 0 &&
+      !el.closest('[hidden], details:not([open]) > :not(summary)'),
+  );
   if (!focusable.length) return;
   event.preventDefault();
   const current = focusable.indexOf(document.activeElement);

@@ -38,7 +38,7 @@ export function expandExpenses(household, today) {
   );
 
   for (const schedule of household.recurring) {
-    const { id, weights, payer, category, notes, creator, defaults } = schedule;
+    const { id, category, notes, creator, defaults } = schedule;
     let upcoming = 0;
     let revision = 0;
     for (let offset = 0; upcoming < 3; offset++) {
@@ -57,7 +57,13 @@ export function expandExpenses(household, today) {
       // A new default takes effect for dates strictly after the change.
       while (defaults[revision + 1] && defaults[revision + 1].after < date)
         revision++;
-      const { amount, editor } = defaults[revision];
+      // Defaults saved before splits were editable use the schedule's original split.
+      const {
+        amount,
+        editor,
+        payer = schedule.payer,
+        weights = schedule.weights,
+      } = defaults[revision];
       expenses.push({
         id: expenseId,
         householdId: household._id,
@@ -81,9 +87,16 @@ export function expandExpenses(household, today) {
 }
 
 export function scheduleView({ defaults, ...schedule }) {
+  const {
+    amount,
+    payer = schedule.payer,
+    weights = schedule.weights,
+  } = defaults.at(-1);
   return {
     ...schedule,
-    amount: defaults.at(-1).amount,
+    amount,
+    payer,
+    weights,
     revision: defaults.length - 1,
   };
 }

@@ -87,6 +87,36 @@ export function expenseStatus(expense, today) {
   return expense.date > today ? 'scheduled' : rawStatus(expense);
 }
 
+export function involves({ payer, weights }, id) {
+  return payer === id || weights[id] > 0;
+}
+
+// What a member must clear up before leaving, so nobody's balance or share changes later.
+export function leaveBlockers(
+  id,
+  { members, expenses, recurring, settlements, today },
+) {
+  return {
+    balances: members
+      .filter((other) => other !== id)
+      .map((other) => ({
+        id: other,
+        net: pairBalance(id, other, expenses, settlements, today),
+      }))
+      .filter(({ net }) => net),
+    // Upcoming bills that follow a schedule are covered by the schedule itself.
+    bills: expenses.filter(
+      (expense) =>
+        involves(expense, id) &&
+        expenseStatus(expense, today) !== 'approved' &&
+        (expense.date <= today || !expense.recurringId || expense.isOverride),
+    ),
+    schedules: recurring.filter(
+      (schedule) => !schedule.endDate && involves(schedule, id),
+    ),
+  };
+}
+
 // Positive means b owes a. Payments offset the debt between these two people.
 export function pairBalance(a, b, expenses, settlements, today) {
   let net = 0;
