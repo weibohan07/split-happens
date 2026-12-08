@@ -1,4 +1,128 @@
-import { freshApprovals } from '../public/split.js';
+import { randomUUID } from 'node:crypto';
+import { freshApprovals, money, requiredIds } from '../public/split.js';
+import {
+  activity,
+  expenseFields,
+  problem,
+  sameWeights,
+  splitFields,
+  validateAmount,
+  verifyRevision,
+} from './household-helpers.js';
+
+export function registerRecurringRoutes(router, change) {
+  router.post('/:houseId/recurring', async (req, res) => {
+    await change(req, res, 201, (house) => {
+      const { date, amount, ...fields } = expenseFields(
+        req.body,
+        house.members,
+      );
+      const { frequency } = req.body;
+      if (frequency !== 'weekly' && frequency !== 'monthly')
+        problem(400, 'Choose weekly or monthly.');
+      const id = randomUUID();
+      const schedule = {
+        ...fields,
+        id,
+        householdId: house._id,
+        creator: req.user.id,
+        startDate: date,
+        frequency,
+        defaults: [{ after: '', amount, editor: req.user.id }],
+      };
+      return {
+        $push: {
+          recurring: schedule,
+          events: activity(
+            req,
+            'recurring',
+            'set up ' + schedule.title,
+            money(amount) +
+              ' ' +
+              frequency +
+              '. Each occurrence can be edited separately.',
+            id + '_' + date,
+          ),
+        },
+      };
+    });
+  });
+
+  router.patch('/:houseId/recurring/:scheduleId', async (req, res) => {
+    await change(req, res, 200, (house, today) => {
+      const index = house.recurring.findIndex(
+        (schedule) => schedule.id === req.params.scheduleId,
+      );
+      if (index < 0) problem(404, 'This recurring bill could not be found.');
+      const schedule = house.recurring[index];
+      if (schedule.endDate) problem(409, 'This recurring bill has been stopped.');
+      verifyRevision(req, schedule.defaults.length - 1);
+      const amount = validateAmount(req.body.amount);
+      const current = scheduleView(schedule);
+      // An amount on its own keeps the current split.
+      const { payer, weights } =
+        req.body.payer === undefined && req.body.weights === undefined
+          ? current
+          : splitFields(req.body, house.members);
+      if (
+        amount === current.amount &&
+        payer === current.payer &&
+        sameWeights(weights, current.weights)
+      )
+        return null;
+      const count = requiredIds({ amount, weights }).length;
+
+      return {
+        $push: {
+          ['recurring.' + index + '.defaults']: {
+            after: today,
+            amount,
+            payer,
+            weights,
+            editor: req.user.id,
+          },
+          events: activity(
+            req,
+            'recurring',
+            'updated the ' + schedule.title + ' schedule',
+            'New default: ' +
+              money(amount) +
+              ' split between ' +
+              count +
+              (count === 1 ? ' roommate.' : ' roommates.') +
+              ' Only future bills following the schedule changed.',
+          ),
+        },
+      };
+    });
+  });
+
+  router.post('/:houseId/recurring/:scheduleId/stop', async (req, res) => {
+    await change(req, res, 200, (house, today) => {
+      const index = house.recurring.findIndex(
+        (schedule) => schedule.id === req.params.scheduleId,
+      );
+      if (index < 0) problem(404, 'This recurring bill could not be found.');
+      const schedule = house.recurring[index];
+      if (schedule.endDate) return null;
+      verifyRevision(req, schedule.defaults.length - 1);
+      if (req.body.endDate !== today)
+        problem(409, 'The date changed. Reopen the schedule before stopping it.');
+      return {
+        $set: { ['recurring.' + index + '.endDate']: today },
+        $push: {
+          events: activity(
+            req,
+            'recurring',
+            'stopped ' + schedule.title,
+            'Bills after ' + today +
+              ' canceled, including one-time overrides. Earlier bills and recorded payments are unchanged.',
+          ),
+        },
+      };
+    });
+  });
+}
 
 function dateAt(startDate, frequency, offset) {
   const [year, month, day] = startDate.split('-').map(Number);
