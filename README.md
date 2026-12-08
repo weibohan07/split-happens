@@ -1,5 +1,7 @@
 # Split Happens
 
+[Open the live app](https://split-happens.onrender.com/). The first request after a period of inactivity can take about a minute on Render's free plan.
+
 Split Happens helps roommates share expenses, confirm their own shares, manage recurring bills, and record payments they made outside the app. Express serves the original HTML, CSS, and vanilla JavaScript interface and the JSON API. MongoDB stores accounts, sessions, and household records.
 
 ## Run locally
@@ -21,6 +23,12 @@ npm start
 Open http://localhost:3000. Create an account and a household, then share its invite code so roommates can join with their own accounts.
 
 The app starts with an empty database. Bills use U.S. Central time for their dates. A household view shows past occurrences and the next three upcoming bills per schedule, expanding as time passes. Changes from roommates appear when the household view refreshes. The app records payments made elsewhere. Shared-state undo and the prototype’s evaluation tools were omitted.
+
+## Deploy on Render
+
+Create a Node Web Service from `main` with Node 22.9 or later in the Node 22 LTS line, `npm ci` as the build command, `npm start` as the start command, and `/` as the health check path. Enable automatic deploys on commit. Render provides `PORT` and HTTPS.
+
+Set `NODE_ENV=production` and store `SESSION_SECRET` and `MONGODB_URI` in the service's environment variables. Use a randomly generated session secret. The Atlas URI must include the `split_happens` database name. Grant the app user `readWrite` on that database and allow the Render service's outbound CIDR ranges in Atlas.
 
 ## Change who shares a recurring bill
 
