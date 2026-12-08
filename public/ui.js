@@ -248,6 +248,7 @@ export function bindDialog(refreshHousehold) {
       ),
     ).filter(
       (el) =>
+        el.tabIndex >= 0 &&
         el.getClientRects().length > 0 &&
         !el.closest('[hidden], details:not([open]) > :not(summary)'),
     );

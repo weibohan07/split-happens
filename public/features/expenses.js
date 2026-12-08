@@ -1,3 +1,4 @@
+import { dateField, readDate } from '../date-picker.js';
 import { money, shares } from '../split.js';
 import {
   currentMonthTotal,
@@ -140,7 +141,14 @@ export function openExpenseEditor(updateHousehold, { id = null, recurring = fals
     <div class="form-grid">
       <div class="field full"><label for="expense-title">What’s the expense?</label><input id="expense-title" maxlength="80" placeholder="Weekly groceries" value="${h(existing?.title || '')}" required autocomplete="off"></div>
       ${amountField('expense-amount', 'Total (USD)', existing?.amount)}
-      <div class="field"><label for="expense-date">${recurring ? 'First bill date' : 'Bill date'}</label><input id="expense-date" type="date" value="${h(existing?.date || state.today)}" ${r ? 'readonly' : ''} required>${r ? '<small>Bills on a schedule keep their date</small>' : ''}</div>
+      ${dateField('expense-date', recurring ? 'First bill date' : 'Bill date', existing?.date || state.today, {
+        today: state.today,
+        min: '2000-01-01',
+        max: '2099-12-31',
+        required: true,
+        readOnly: Boolean(r),
+        hint: r ? 'Bills on a schedule keep their date' : '',
+      })}
       ${payerField('Who paid?', existing?.payer || state.currentUserId)}
       <div class="field"><label for="expense-category">Category</label><select id="expense-category">${Object.keys(CATEGORY)
         .map(
@@ -218,7 +226,7 @@ export function openExpenseEditor(updateHousehold, { id = null, recurring = fals
     clearFormError('expense-form');
     const title = $('#expense-title').value.trim(),
       amount = parseMoney($('#expense-amount').value),
-      date = $('#expense-date').value,
+      date = readDate($('#expense-date').value),
       payer = $('#split-payer').value,
       category = $('#expense-category').value,
       notes = $('#expense-notes').value.trim(),
@@ -235,10 +243,7 @@ export function openExpenseEditor(updateHousehold, { id = null, recurring = fals
       );
     if (
       !r &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-        !Number.isFinite(Date.parse(date)) ||
-        date < '2000-01-01' ||
-        date > '2099-12-31')
+      (!date || date < '2000-01-01' || date > '2099-12-31')
     )
       return showFormError(
         'expense-form',

@@ -1091,6 +1091,118 @@ button.list-row:focus-visible,
   background: var(--raised);
   color: var(--secondary);
 }
+.date-control {
+  position: relative;
+}
+.date-control .date-input {
+  padding-inline-end: 44px;
+}
+.date-trigger {
+  position: absolute;
+  inset: 1px 1px 1px auto;
+  height: auto;
+}
+.field .date-input[aria-invalid='true'] {
+  border-color: var(--bad);
+}
+.date-error {
+  display: block;
+  margin-top: 4px;
+  color: var(--bad);
+}
+.date-calendar {
+  position: fixed;
+  inset: auto;
+  width: min(312px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 12%);
+  color: var(--text);
+}
+.date-calendar-head,
+.date-calendar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.date-calendar-head {
+  padding-inline-start: 4px;
+}
+.date-month-nav {
+  display: flex;
+}
+.date-prev .icon {
+  transform: rotate(90deg);
+}
+.date-next .icon {
+  transform: rotate(-90deg);
+}
+.date-calendar table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 2px;
+  text-align: center;
+}
+.date-calendar th {
+  padding: 4px 0;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+.date-calendar td {
+  padding: 0;
+}
+.date-day {
+  width: 100%;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  font-variant-numeric: tabular-nums;
+}
+.date-day:hover:not(:disabled) {
+  background: var(--raised);
+}
+.date-day[aria-current='date'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.date-calendar td[aria-selected='true'] > .date-day {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.date-calendar-actions {
+  margin-top: 8px;
+  padding: 4px 6px 0;
+  border-top: 1px solid var(--line);
+}
+.date-calendar-actions .text-btn {
+  min-height: 36px;
+}
+@supports not selector(:popover-open) {
+  .date-calendar,
+  .date-trigger {
+    display: none;
+  }
+  .date-control .date-input {
+    padding-inline-end: var(--field-inset);
+  }
+}
+@media (forced-colors: active) {
+  .date-calendar td[aria-selected='true'] > .date-day {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
 .field textarea {
   min-height: 80px;
   resize: vertical;

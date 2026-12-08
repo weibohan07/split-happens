@@ -1,3 +1,4 @@
+import { dateField } from '../date-picker.js';
 import { money } from '../split.js';
 import { first, memberIds, pairNet, state, user, view } from '../state.js';
 import {
@@ -32,14 +33,8 @@ export function renderPayments() {
           ${[...people].map((id) => `<option value="${h(id)}" ${id === roommate ? 'selected' : ''}>${h(user(id).name)}${id === state.currentUserId ? ' (you)' : memberIds().includes(id) ? '' : ' (left)'}</option>`).join('')}
         </select>
       </div>
-      <div class="field">
-        <label for="payment-from">From</label>
-        <input id="payment-from" type="date" value="${h(from)}" data-payment-filter="from">
-      </div>
-      <div class="field">
-        <label for="payment-to">To</label>
-        <input id="payment-to" type="date" value="${h(to)}" data-payment-filter="to">
-      </div>
+      ${dateField('payment-from', 'From', from, { today: state.today, paymentFilter: 'from' })}
+      ${dateField('payment-to', 'To', to, { today: state.today, paymentFilter: 'to' })}
       <div class="field">
         <label for="payment-status">Status</label>
         <select id="payment-status" data-payment-filter="status">

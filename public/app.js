@@ -1,4 +1,5 @@
 import { api, selectedHousehold } from './api.js';
+import { bindDatePickers, datePickerActive, readDate } from './date-picker.js';
 import {
   applyAccount,
   applyHousehold,
@@ -178,13 +179,15 @@ async function bootstrap() {
 }
 
 async function refreshHousehold() {
-  if (!house() || busy || refreshing || $('#dialog').open) return;
+  if (!house() || busy || refreshing || $('#dialog').open || datePickerActive())
+    return;
   const previous = state;
   refreshing = true;
   try {
     const query = new URLSearchParams({ version: state.version, today: state.today });
     const next = await api(housePath('?' + query));
-    if (!next || state !== previous || busy || $('#dialog').open) return;
+    if (!next || state !== previous || busy || $('#dialog').open || datePickerActive())
+      return;
     const focused = document.activeElement;
     const selection = focused?.id === 'expense-search'
       ? [focused.selectionStart, focused.selectionEnd]
@@ -446,11 +449,16 @@ document.addEventListener('input', (event) => {
 document.addEventListener('change', (event) => {
   const filter = event.target.dataset.paymentFilter;
   if (!filter) return;
-  view.paymentFilters[filter] = event.target.value;
+  const value = event.target.hasAttribute('data-date-input')
+    ? readDate(event.target.value)
+    : event.target.value;
+  if (value === null) return;
+  view.paymentFilters[filter] = value;
   $('#payment-list').innerHTML = paymentRows();
 });
 
 bindDialog(refreshHousehold);
+bindDatePickers();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshHousehold();
 });
