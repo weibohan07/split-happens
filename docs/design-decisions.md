@@ -37,3 +37,28 @@ Frequently needed information, such as balances and pending approvals, is displa
 We use consistent colors, typography, status indicators, and responsive layouts throughout the application. Important actions include confirmation messages or previews of their consequences to help prevent mistakes.
 
 Further interface improvements made during development are documented in [Heuristic Evaluation](heuristic-evaluation.md).
+
+## Differentiation from Existing Applications
+
+Compared with existing expense-sharing applications such as Splitwise, Tricount, and Settle Up, Split Happens focuses on four distinctive workflows for roommates:
+
+1. **Occurrence-level recurring bill overrides.** Users can modify an individual occurrence of a recurring bill without changing its future schedule. Long-term changes and temporary exceptions are handled separately.
+
+2. **Consent-based expense accounting.** Expenses do not affect balances until the required roommates approve their individual shares and the bill date arrives. Roommates can request changes, and expense modifications reopen the relevant approvals.
+
+3. **Auditable payment reversals.** Instead of simply deleting an incorrect payment, users can preview the resulting balance, provide a reason for the reversal, and retain the original payment as an undone record.
+
+4. **Financially safe household offboarding.** Before leaving a household, users must resolve outstanding balances, unfinished expenses, and relevant future recurring bills. Historical records involving former roommates are preserved and protected against changes that would reopen settled debts.
+
+These workflows distinguish Split Happens from conventional expense trackers by emphasizing flexibility, mutual agreement, accountability, and long-term household management.
+
+### References
+
+- [Splitwise — Managing recurring expenses](https://kb.splitwise.com/balances-and-expenses/how-can-i-manage-recurring-expenses)
+- [Splitwise — Getting started](https://kb.splitwise.com/getting-started/how-do-i-use-splitwise)
+- [Splitwise — Undoing a payment](https://kb.splitwise.com/balances-and-expenses/i-accidentally-settled-up-how-can-i-undo-this)
+- [Splitwise — Removing a group member](https://kb.splitwise.com/groups/how-do-i-remove-a-person-from-a-group)
+- [Tricount — Managing expenses and participants](https://help.tricount.com/en/articles/how-can-i-manage-my-tricounts-and-expenses)
+- [Settle Up — Tips](https://settleup.io/tips)
+- [Even — Group expense approval](https://useeven.com/)
+- 
