@@ -60,5 +60,4 @@ These workflows distinguish Split Happens from conventional expense trackers by 
 - [Splitwise — Removing a group member](https://kb.splitwise.com/groups/how-do-i-remove-a-person-from-a-group)
 - [Tricount — Managing expenses and participants](https://help.tricount.com/en/articles/how-can-i-manage-my-tricounts-and-expenses)
 - [Settle Up — Tips](https://settleup.io/tips)
-- [Even — Group expense approval](https://useeven.com/)
-- 
+- [Even — Group expense approval](https://useeven.com/) 
