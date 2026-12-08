@@ -11,7 +11,8 @@ const NAME_RULE = 'Enter a name up to 50 characters.';
 const PASSWORD_RULE =
   'Use a password of at least 8 characters and at most 72 UTF-8 bytes.';
 
-const { MONGODB_URI, SESSION_SECRET, PORT = '3000' } = process.env;
+const { MONGODB_URI, SESSION_SECRET, PORT = '3000', NODE_ENV } = process.env;
+const isProduction = NODE_ENV === 'production';
 if (!MONGODB_URI || !SESSION_SECRET) {
   console.error(
     'Set MONGODB_URI and SESSION_SECRET in .env or in your environment.',
@@ -32,6 +33,7 @@ try {
   ]);
 
   const app = express();
+  if (isProduction) app.set('trust proxy', 1);
   app.disable('x-powered-by');
   const api = express.Router();
   app.use('/api', api);
@@ -64,7 +66,7 @@ try {
       cookie: {
         httpOnly: true,
         sameSite: 'lax',
-        secure: 'auto',
+        secure: isProduction ? true : 'auto',
         maxAge: 7 * 24 * 60 * 60 * 1000,
       },
     }),
