@@ -1041,6 +1041,7 @@ button.list-row:focus-visible,
   gap: 16px;
 }
 .field {
+  --field-inset: 12px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1058,11 +1059,26 @@ button.list-row:focus-visible,
   width: 100%;
   min-width: 0;
   min-height: 40px;
-  padding: 8px 12px;
+  padding: 8px var(--field-inset);
   border: 1px solid var(--control-line);
   border-radius: var(--radius-control);
   background: var(--card);
   transition: border-color 150ms var(--ease);
+}
+.field select {
+  appearance: none;
+  padding-inline-end: calc(var(--field-inset) + 20px);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='m2 4 4 4 4-4' fill='none' stroke='%23171717' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right var(--field-inset) center;
+  background-size: 12px 12px;
+}
+@media (forced-colors: active) {
+  .field select {
+    appearance: auto;
+    padding-inline-end: var(--field-inset);
+    background-image: none;
+  }
 }
 .field input:hover,
 .field select:hover,
