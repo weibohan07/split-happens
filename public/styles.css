@@ -705,6 +705,35 @@ button.list-row:focus-visible,
   gap: 24px;
 }
 
+/* Rows share columns, so every track has the same length. */
+.category-list {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.category-list li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.category-track {
+  display: block;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 4px;
+  background: var(--raised);
+}
+.category-track span {
+  display: block;
+  min-width: 4px;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
 /* Expenses */
 .summary-strip {
   display: flex;

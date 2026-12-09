@@ -24,7 +24,7 @@ export function renderPayments() {
     ...memberIds(),
     ...state.settlements.flatMap((payment) => [payment.from, payment.to]),
   ]);
-  return `${pageHead('Payments', 'Payments made outside Split Happens and recorded here')}
+  return `${pageHead('Payments', 'Payments made outside Split Happens and recorded here', state.settlements.length ? '<button class="btn" data-action="export-payments">Export CSV</button>' : '')}
     <div class="panel payment-filters" role="group" aria-label="Filter payments">
       <div class="field">
         <label for="payment-roommate">Roommate</label>
@@ -49,11 +49,10 @@ export function renderPayments() {
     <p class="hint">Only the person who recorded a payment can undo it. Undoing changes the household balance. It does not refund or transfer money.</p>`;
 }
 
-export function paymentRows() {
+// Newest first.
+function filteredPayments() {
   const { roommate, from, to, status } = view.paymentFilters;
-  if (from && to && from > to)
-    return empty('Check the date range', 'The end date must be on or after the start date.');
-  const payments = state.settlements
+  return state.settlements
     .filter((payment) =>
       (!roommate || payment.from === roommate || payment.to === roommate) &&
       (!from || payment.date >= from) &&
@@ -61,6 +60,48 @@ export function paymentRows() {
       (!status || status === (payment.reversedAt ? 'undone' : 'active')),
     )
     .reverse();
+}
+
+// Quote every cell, and stop spreadsheets from running user text as a formula.
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^[=+\-@\t\r]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+export function exportPayments() {
+  const payments = filteredPayments();
+  if (!payments.length) {
+    toast('No matching payments to export.', true);
+    return;
+  }
+  const rows = [
+    ['Date', 'From', 'To', 'Amount (USD)', 'Method', 'Recorded by', 'Status', 'Undo reason'],
+    ...payments.map((payment) => [
+      payment.date,
+      user(payment.from).name,
+      user(payment.to).name,
+      (payment.amount / 100).toFixed(2),
+      payment.method,
+      user(payment.recordedBy).name,
+      payment.reversedAt ? 'Undone' : 'Active',
+      payment.reversalReason,
+    ]),
+  ];
+  // The byte order mark makes Excel read the file as UTF-8.
+  const csv = '\ufeff' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+  link.download = `split-happens-payments-${state.today}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+export function paymentRows() {
+  const { from, to } = view.paymentFilters;
+  if (from && to && from > to)
+    return empty('Check the date range', 'The end date must be on or after the start date.');
+  const payments = filteredPayments();
 
   if (!state.settlements.length) {
     return empty(

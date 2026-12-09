@@ -168,14 +168,24 @@ export function totals() {
   };
 }
 
+function currentMonthExpenses() {
+  return groupExpenses().filter(
+    (e) =>
+      e.date.slice(0, 7) === state.today.slice(0, 7) &&
+      status(e) === 'approved',
+  );
+}
+
 export function currentMonthTotal() {
-  return groupExpenses()
-    .filter(
-      (e) =>
-        e.date.slice(0, 7) === state.today.slice(0, 7) &&
-        status(e) === 'approved',
-    )
-    .reduce((sum, e) => sum + e.amount, 0);
+  return currentMonthExpenses().reduce((sum, e) => sum + e.amount, 0);
+}
+
+// Largest category first.
+export function currentMonthByCategory() {
+  const sums = {};
+  for (const e of currentMonthExpenses())
+    sums[e.category] = (sums[e.category] || 0) + e.amount;
+  return Object.entries(sums).sort((a, b) => b[1] - a[1]);
 }
 
 export function nextOccurrence(r) {

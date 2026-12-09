@@ -1,6 +1,7 @@
 import { money, shares } from '../split.js';
 import {
   balances,
+  currentMonthByCategory,
   currentMonthTotal,
   first,
   getExpense,
@@ -35,6 +36,31 @@ function expenseRow(e) {
     <span class="row-copy"><strong>${h(e.title)}</strong><small>${h(first(e.payer))} paid · ${h(day(e.date))}${e.isOverride ? ' · One-time change' : ''}</small></span>
     <span class="row-end"><span class="money">${money(e.amount)}</span>${badge(st, mine ? 'Needs your approval' : undefined)}</span>
   </button>`;
+}
+
+function categorySpending() {
+  const categories = currentMonthByCategory();
+  if (!categories.length) return '';
+  const total = currentMonthTotal();
+  return `<section class="panel">
+    <div class="panel-head"><h2>Spending by category</h2><span class="muted">${h(day(state.today, { month: 'long' }))} · approved bills</span></div>
+    <ul class="category-list">${categories
+      .map(([category, cents]) => {
+        // Rounding must not show a part as nothing, or as everything.
+        const rounded = Math.round((cents / total) * 100);
+        const percent =
+          rounded === 0 ? '<1' : rounded === 100 && cents < total ? '>99' : rounded;
+        return `<li class="list-row">
+          ${categoryIcon(category)}
+          <span class="row-copy">
+            <strong>${h(category)}</strong>
+            <span class="category-track" aria-hidden="true"><span style="width:${(cents / total) * 100}%"></span></span>
+          </span>
+          <span class="row-end"><span class="money">${money(cents)}</span><small class="muted">${percent}%</small></span>
+        </li>`;
+      })
+      .join('')}</ul>
+  </section>`;
 }
 
 export function renderDashboard() {
@@ -94,6 +120,7 @@ export function renderDashboard() {
         }
       </section>
     </div>
+    ${categorySpending()}
     ${
       upcoming.length
         ? `<section class="panel">

@@ -57,6 +57,7 @@ import {
 } from './features/household.js';
 import { renderActivity, renderDashboard } from './features/overview.js';
 import {
+  exportPayments,
   openSettle,
   openUndoPayment,
   paymentRows,
@@ -370,6 +371,9 @@ document.addEventListener('click', (event) => {
     case 'expense-filter':
       view.filter = id;
       render();
+      break;
+    case 'export-payments':
+      exportPayments();
       break;
     case 'clear-payment-filters':
       view.paymentFilters = { roommate: '', from: '', to: '', status: '' };
