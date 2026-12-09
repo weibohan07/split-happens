@@ -1268,6 +1268,21 @@ button.list-row:focus-visible,
   gap: 12px;
   margin-bottom: 8px;
 }
+.split-editor-head {
+  flex-wrap: wrap;
+}
+.split-editor-head .button-row {
+  align-items: center;
+  gap: 12px;
+}
+.split-slider-toggle[aria-pressed='true'] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--raised);
+}
+.share-slider-hint {
+  margin-bottom: 12px;
+}
 .scope {
   margin-bottom: 20px;
   padding: 12px 16px;
@@ -1296,6 +1311,21 @@ button.list-row:focus-visible,
 .split-row {
   min-height: 56px;
   border-top: 1px solid var(--line);
+}
+.split-row:has(.share-slider:not([hidden])) {
+  padding-top: 8px;
+  row-gap: 0;
+}
+.share-slider {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 40px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.share-slider:disabled {
+  cursor: not-allowed;
 }
 .split-row label {
   display: flex;
